@@ -82,6 +82,13 @@ static inline int dl_bw_cpus(int i)
 	RCU_LOCKDEP_WARN(!rcu_read_lock_sched_held(),
 			 "sched RCU must be held");
 
+	/* 5.10 lacks cpumask_weight_and(). Keep the multiword fallback. */
+	if (small_const_nbits(nr_cpumask_bits)) {
+		unsigned long active = *cpumask_bits(rd->span) & *cpumask_bits(cpu_active_mask);
+
+		return bitmap_weight(&active, nr_cpumask_bits);
+	}
+
 	if (cpumask_subset(rd->span, cpu_active_mask))
 		return cpumask_weight(rd->span);
 
