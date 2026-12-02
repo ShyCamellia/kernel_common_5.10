@@ -89,6 +89,15 @@ defconfig。
 - `fs/f2fs/Makefile` 末尾缺换行，`f2fs-$(CONFIG_ARM64)` 写法不常见
 - 代码级性能项（如 MGLRU 回移）需要能编译验证后再动
 
+## 同步上游
+
+仓库自带手动触发的 workflow：`.github/workflows/sync-aosp.yml`。
+
+- 触发：Actions → sync-aosp → Run workflow
+- 默认拉取 AOSP `android12-5.10-lts`，合并到 `sync/aosp` 分支，不碰默认分支
+- 合并干净：直接推送；有冲突：推一个带冲突标记的 WIP 提交，并写 `sync-report.txt` / `conflicts.txt`
+- 之后人工解冲突，再 fast-forward 默认分支
+
 ## 构建
 
 GKI 镜像：
