@@ -34,7 +34,7 @@ Action-Build 分支的内核源码来源。
 | 目标设备 | OnePlus PHK110（Ace 2，SM8475） |
 | Vendor | OPLUS / ColorOS 16.0.1.300 |
 | 自有提交 | 2 个：LTO FULL→THIN、f2fs 编译修复 |
-| 编译验证 | ⚠️ 尚未通过一次完整构建 |
+| 编译验证 | ✅ common 编译通过（run 46854798296）；vendor / 真机未验证 |
 
 ## 核心特性
 
@@ -97,6 +97,37 @@ zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
 
 > 日志式记录，按时间倒序追加。新条目请遵循下方「记录规则」。
 
+### 2026-12-02 · 编译检查 CI
+
+<details>
+<summary>展开：5 次迭代、4 个环境问题、最终编出 Image</summary>
+
+| 项 | 内容 |
+| :--- | :--- |
+| 类型 | ci |
+| 范围 | `.github/workflows/build-check.yml` |
+| 动机 | 验证 5.10.275 合并后能否编译 |
+| 方式 | GitHub Actions + Ubuntu runner + clang 21，`make gki_defconfig` + `make Image` |
+| 结果 | 通过，`Image` 38M / `vmlinux` 52M，约 12 分钟 |
+
+**迭代过程**
+
+| # | 失败原因 | 处理 |
+| :--- | :--- | :--- |
+| 1 | `oplus_cpu/sched/Kconfig` 断链 | 空 Kconfig 桩 |
+| 2 | 实际按 x86_64 编译 | 加 `CROSS_COMPILE=aarch64-linux-gnu-` |
+| 3 | 找不到 `aarch64-linux-gnu-as` | 加 `LLVM_IAS=1` |
+| 4 | `oplus/storage` 缺 Makefile | 补空 Makefile |
+| 5 | 通过 | — |
+
+**验证边界**
+
+- 只覆盖 ACK + OPLUS common 部分
+- 不含 vendor 模块，未跑真机
+- `CONFIG_OPLUS_SCHED_TUNE` 在单独构建中被丢弃，`oplus_cpu` 未参与编译
+
+</details>
+
 ### 2026-12-02 · 同步 AOSP 5.10.275
 
 <details>
@@ -128,7 +159,7 @@ zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
 **遗留**
 
 - `fs/f2fs/compress.c` 未吸收 257→275 的 f2fs 压缩修复（OPLUS 重写与上游重构冲突过深）
-- **未编译验证**
+- 已通过 common 编译检查（run 46854798296）；vendor / 真机未验证
 
 **回滚**
 
@@ -165,7 +196,7 @@ git revert -m 1 ace504be
 
 **验证**
 
-未编译。刷机后执行：
+common 已验证可编译（见「编译检查 CI」条目）；刷机后核对：
 
 ```sh
 zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
@@ -271,7 +302,7 @@ README 里的记录只做索引，**详细过程写进提交信息正文**。格
 - `arch/arm64/configs/consolidate.fragment` 仍带 `PAGE_OWNER`、`DEBUG_KMEMLEAK` 等调试项
 - `Makefile` 中用 `#ifdef OPLUS_FEATURE_BUILD` 注释掉 UTS_RELEASE 后缀
 - `fs/f2fs/Makefile` 末尾缺换行，`f2fs-$(CONFIG_ARM64)` 写法不常见
-- 代码级性能项（如 MGLRU 回移）需要能编译验证后再动
+- 代码级性能项（如 MGLRU 回移）需要完整构建和真机验证后再动
 
 ## GKI ABI 约束
 
