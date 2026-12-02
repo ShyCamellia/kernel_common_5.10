@@ -49,8 +49,8 @@ jobs:
           sed -i "s|^kernel.string=.*|kernel.string=kernel_common_5.10 (Linux 5.10.${VERSION})|" anykernel.sh
           sed -i "s|^do.devicecheck=.*|do.devicecheck=0|" anykernel.sh
           sed -i "s|^device.name1=.*|device.name1=PHK110|" anykernel.sh
-          sed -i "s|^BLOCK=.*|BLOCK=/dev/block/bootdevice/by-name/boot;|" anykernel.sh
-          sed -i "s|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=1;|" anykernel.sh
+          sed -i "s|^BLOCK=.*|BLOCK=boot;|" anykernel.sh
+          sed -i "s|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=auto;|" anykernel.sh
           zip -r9 "../AK3-kernel_common_5.10-5.10.${VERSION}.zip" . -x '*.git*'
 
       - name: Upload AK3
