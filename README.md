@@ -108,7 +108,7 @@ zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
 | 范围 | 全树，`5.10.257 → 5.10.275` |
 | 动机 | 补齐 19 个 stable 版本的安全与稳定性修复 |
 | 方式 | 临时 Actions workflow 在 runner 上 `git fetch` AOSP 后三方合并，冲突本地手工解决 |
-| 结果 | merge commit `75e8f34`，父提交：`9169d5f` + AOSP `3c6d522` |
+| 结果 | merge commit `ace504be`，父提交：`73b7030b` + AOSP `3c6d522` |
 
 **冲突处理**
 
@@ -133,7 +133,7 @@ zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
 **回滚**
 
 ```sh
-git revert -m 1 75e8f34
+git revert -m 1 ace504be
 ```
 
 </details>
@@ -174,10 +174,30 @@ zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
 **回滚**
 
 ```sh
-git revert 061bc49
+git revert 3f777ac1 949fcc68
 ```
 
+文档与清理改动见下方「提交索引」。
+
 </details>
+
+### 提交索引
+
+| 提交 | 说明 |
+| :--- | :--- |
+| `ace504be` | sync：合并 AOSP 5.10.275 |
+| `a81789f4` | ci：合并后清理、文件权限修正 |
+| `3f777ac1` | config：关闭 gki_defconfig 调试插桩 |
+| `949fcc68` | config：启用 BBR |
+| `bae92cd9` | docs：新增 BUILDING.md |
+| `ae2ad081` | docs：重写 README |
+| `73b7030b` | ci：临时 AOSP 同步 workflow |
+| `59d207d0` | docs：记录同步过程 |
+| `522db2ed` | ci：workflow 通用化 |
+| `43f36c75` | docs：workflow 使用说明 |
+| `68ad1529` | docs：README 版式重排 |
+| `49755b6e` | docs：翻译 BUILDING、细化记录 |
+| `657353d5` | docs：提交信息规范 |
 
 ### 记录规则
 
