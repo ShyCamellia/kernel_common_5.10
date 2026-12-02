@@ -22,6 +22,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev clang lld llvm
 
+      - name: Stub vendor Kconfigs
+        run: |
+          rm -f kernel/oplus_cpu
+          mkdir -p kernel/oplus_cpu/sched
+          : > kernel/oplus_cpu/sched/Kconfig
+          rm -f drivers/soc/oplus/storage
+          mkdir -p drivers/soc/oplus/storage
+          : > drivers/soc/oplus/storage/Kconfig
+
       - name: Configure
         run: |
           make ARCH=arm64 LLVM=1 gki_defconfig
