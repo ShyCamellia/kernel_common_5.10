@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -67,9 +67,10 @@ jobs:
           sed -i "s|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=auto;|" anykernel.sh
           zip -r9 "../AK3-kernel_common_5.10-5.10.${VERSION}.zip" . -x '*.git*'
 
-      - name: Upload AK3
-        uses: actions/upload-artifact@v7
-        with:
-          name: AK3
-          path: AK3-*.zip
-          if-no-files-found: error
+      - name: Publish AK3 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view ak3-latest >/dev/null 2>&1 || \
+            gh release create ak3-latest --title "AK3 (latest)" --prerelease --notes "Automated AK3 builds" || true
+          gh release upload ak3-latest AK3-*.zip --clobber
