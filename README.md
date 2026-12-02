@@ -137,8 +137,8 @@ kernel.string  = kernel_common_5.10 (Linux 5.10.275)
 | 类型 | ci |
 | 范围 | `.github/workflows/build-check.yml` |
 | 动机 | 验证 5.10.275 合并后能否编译 |
-| 方式 | GitHub Actions + Ubuntu runner + clang 21，`make gki_defconfig` + `make Image` |
-| 结果 | 通过，`Image` 38M / `vmlinux` 52M，约 12 分钟 |
+| 方式 | GitHub Actions + Ubuntu runner + AOSP prebuilt clang 12（r416183b），`make gki_defconfig` + `make Image` |
+| 结果 | 通过，`Image` 37M，约 13 分钟；clang 12 下无 kgdb/sp 报错 |
 
 **迭代过程**
 
