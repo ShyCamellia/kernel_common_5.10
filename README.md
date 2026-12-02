@@ -68,10 +68,19 @@ zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
 如果仍然输出 `=y`，说明构建参数重新打开了这些项，需要改构建脚本而不是
 defconfig。
 
+### 2026-12-02：同步 AOSP 5.10.275
+
+- 合并 AOSP `android12-5.10-lts`（5.10.257 → 275，19 个 stable 版本）
+- 5 处冲突，全部手工解决：
+  - `mm/Kconfig`：保留 OPLUS `CONT_PTE_HUGEPAGE` 配置组，同时加入上游 `KMAP_LOCAL`
+  - `kernel/fork.c`：上游 `uprobe_start_dup_mmap()` + 写锁，与 OPLUS 的 `rsv1` 保存合并
+  - `fs/inode.c`：采用上游 `xa_destroy()`，保留 CHP 下对 `nrexceptional` 的放宽
+  - `mm/memory.c`：保留 OPLUS cont-pte COW 路径，采用上游 `cow_user_page()` 的 int 返回值和 `-EFAULT` → SIGBUS；`cow_cont_pte_user_page()` 的 bool 返回值做了适配
+  - `fs/f2fs/compress.c`：**整文件保留 OPLUS 版本**，因此未吸收 5.10.257→275 的 f2fs 压缩修复
+- 合并后未编译验证
+
 ### 体检发现、尚未处理
 
-- `gki_defconfig` 里 `CONFIG_KASAN_HW_TAGS=y`，但本树 arm64 未开 MTE，
-  该选项无效；`KASAN=y` 会回落到 `KASAN_GENERIC`
 - `CONFIG_OPLUS_SCHED_TUNE` 定义在 vendor 树，单独 `make gki_defconfig`
   会被当作未知符号丢弃
 - `arch/arm64/configs/consolidate.fragment` 仍带 `PAGE_OWNER`、
