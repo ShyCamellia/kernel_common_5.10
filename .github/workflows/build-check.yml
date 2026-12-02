@@ -33,17 +33,11 @@ jobs:
 
       - name: Configure
         run: |
-          make ARCH=arm64 LLVM=1 gki_defconfig
-
-      - name: Work around clang 21 kgdb constraint
-        run: |
-          # clang >= 20 rejects the "I" constraint for brk 16-bit immediates;
-          # "i" accepts any constant. CI-only workaround, not committed.
-          sed -i "s/\"I\" (KGDB_COMPILED_DBG_BRK_IMM)/\"i\" (KGDB_COMPILED_DBG_BRK_IMM)/" arch/arm64/include/asm/kgdb.h
+          make ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- gki_defconfig
 
       - name: Build Image
         run: |
-          make ARCH=arm64 LLVM=1 -j"$(nproc)" Image
+          make ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image
 
       - name: Show artifacts
         if: always()
