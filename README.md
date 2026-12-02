@@ -97,6 +97,36 @@ zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
 
 > 日志式记录，按时间倒序追加。新条目请遵循下方「记录规则」。
 
+### 2026-12-02 · AnyKernel3 打包
+
+<details>
+<summary>展开：build-ak3 工作流、产物与限制</summary>
+
+| 项 | 内容 |
+| :--- | :--- |
+| 类型 | ci |
+| 范围 | `.github/workflows/build-ak3.yml` |
+| 动机 | 在本仓库内直接产出可刷机包，暂不接 Action-Build |
+| 方式 | 编译 `Image` 后套 osm0sis/AnyKernel3 模板 |
+| 结果 | AK3 artifact 18.8MB（run 46861951143） |
+
+**写入的配置**
+
+```
+BLOCK          = /dev/block/bootdevice/by-name/boot
+IS_SLOT_DEVICE = 1
+do.devicecheck = 0
+kernel.string  = kernel_common_5.10 (Linux 5.10.275)
+```
+
+**限制**
+
+- 只含 GKI common 镜像，不含 vendor 模块
+- `CONFIG_OPLUS_SCHED_TUNE` 在独立构建中被丢弃
+- KMI / 开机未验证，仅作测试包
+
+</details>
+
 ### 2026-12-02 · 编译检查 CI
 
 <details>
