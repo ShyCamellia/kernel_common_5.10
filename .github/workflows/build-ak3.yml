@@ -20,7 +20,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev clang lld llvm zip
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev zip git
 
       - name: Stub vendor Kconfigs
         run: |
@@ -31,6 +31,15 @@ jobs:
           mkdir -p drivers/soc/oplus/storage
           : > drivers/soc/oplus/storage/Kconfig
           : > drivers/soc/oplus/storage/Makefile
+
+      - name: Fetch clang 12 (AOSP r416183b)
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 /tmp/clang-prebuilt
+          cd /tmp/clang-prebuilt
+          git sparse-checkout set clang-r416183b
+          ln -sf /lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5 || true
+          echo "/tmp/clang-prebuilt/clang-r416183b/bin" >> "$GITHUB_PATH"
+          /tmp/clang-prebuilt/clang-r416183b/bin/clang --version
 
       - name: Configure
         run: make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- gki_defconfig
