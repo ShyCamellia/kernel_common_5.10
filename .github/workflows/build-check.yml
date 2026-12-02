@@ -40,6 +40,17 @@ jobs:
         run: |
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image
 
+      - name: Upload artifacts
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kernel-image
+          path: |
+            arch/arm64/boot/Image
+            vmlinux
+            System.map
+          if-no-files-found: error
+
       - name: Show artifacts
         if: always()
         run: |
