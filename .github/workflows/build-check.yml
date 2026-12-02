@@ -30,6 +30,7 @@ jobs:
           rm -f drivers/soc/oplus/storage
           mkdir -p drivers/soc/oplus/storage
           : > drivers/soc/oplus/storage/Kconfig
+          : > drivers/soc/oplus/storage/Makefile
 
       - name: Configure
         run: |
