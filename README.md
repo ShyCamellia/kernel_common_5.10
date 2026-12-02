@@ -2,7 +2,7 @@
 
 OnePlus PHK110（Ace 2，SM8475）的内核基线仓库。
 
-- **基线**：AOSP Android Common Kernel `android12-5.10-lts`，Linux **5.10.256**
+- **基线**：AOSP Android Common Kernel `android12-5.10-lts`，Linux **5.10.275**
 - **叠加**：OPLUS 针对 PHK110 的 vendor 合并（ColorOS 16.0.1.300）
 - **定位**：`kernel_platform` 的 `common` 子树，不是可独立编译的 GKI 树
 - **用途**：先在这里整理、验证内核改动，之后作为 Action-Build 分支的内核源码来源
@@ -11,7 +11,7 @@ OnePlus PHK110（Ace 2，SM8475）的内核基线仓库。
 
 | 部分 | 说明 |
 | --- | --- |
-| `arch/` `kernel/` `mm/` `net/` … | ACK 5.10.256 主体 |
+| `arch/` `kernel/` `mm/` `net/` … | ACK 5.10.275 主体 |
 | `mm/cont_pte_hugepage.c`、`mm/chp_ext.h` | OPLUS 连续 PTE 大页（`CONT_PTE_HUGEPAGE`，Kconfig 默认 y） |
 | `fs/f2fs/lz4armv8/`、`fs/f2fs/f2fs_lz4.h` | f2fs 定长压缩的 arm64 LZ4 加速 |
 | `fs/f2fs/*` | f2fs 定长压缩、dedup、appboost（默认 y） |

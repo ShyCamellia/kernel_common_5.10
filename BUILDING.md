@@ -1,6 +1,6 @@
 # kernel_common_5.10 — OnePlus PHK110 (Ace 2) base
 
-Android Common Kernel `android12-5.10-lts` (Linux 5.10.256) with the
+Android Common Kernel `android12-5.10-lts` (Linux 5.10.275) with the
 OPLUS vendor merge for PHK110 / SM8475. This directory is the `common`
 component of a `kernel_platform` checkout; it is not a standalone GKI
 tree.
@@ -9,7 +9,7 @@ tree.
 
 | Path | Role |
 | --- | --- |
-| `arch/`, `kernel/`, `mm/`, ... | ACK 5.10.256 |
+| `arch/`, `kernel/`, `mm/`, ... | ACK 5.10.275 |
 | `mm/cont_pte_hugepage.c`, `mm/chp_ext.h` | OPLUS contiguous-PTE hugepage |
 | `fs/f2fs/lz4armv8/`, `fs/f2fs/f2fs_lz4.h` | arm64 LZ4 acceleration for f2fs compression |
 | `kernel/oplus_cpu` | symlink to `vendor/oplus/kernel/cpu` (platform tree) |
