@@ -1,0 +1,37 @@
+name: build-check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: android12-5.10-lts
+          fetch-depth: 1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev clang lld llvm
+
+      - name: Configure
+        run: |
+          make ARCH=arm64 LLVM=1 gki_defconfig
+
+      - name: Build Image
+        run: |
+          make ARCH=arm64 LLVM=1 -j"$(nproc)" Image
+
+      - name: Show artifacts
+        if: always()
+        run: |
+          ls -lh arch/arm64/boot/Image 2>/dev/null || true
+          ls -lh vmlinux 2>/dev/null || true
