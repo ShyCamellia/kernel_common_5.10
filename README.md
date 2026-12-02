@@ -183,21 +183,23 @@ git revert 3f777ac1 949fcc68
 
 ### 提交索引
 
+本轮 13 个提交（按时间倒序，不含后续文档修订）：
+
 | 提交 | 说明 |
 | :--- | :--- |
-| `ace504be` | sync：合并 AOSP 5.10.275 |
-| `a81789f4` | ci：合并后清理、文件权限修正 |
-| `3f777ac1` | config：关闭 gki_defconfig 调试插桩 |
-| `949fcc68` | config：启用 BBR |
-| `bae92cd9` | docs：新增 BUILDING.md |
-| `ae2ad081` | docs：重写 README |
-| `73b7030b` | ci：临时 AOSP 同步 workflow |
-| `59d207d0` | docs：记录同步过程 |
-| `522db2ed` | ci：workflow 通用化 |
-| `43f36c75` | docs：workflow 使用说明 |
-| `68ad1529` | docs：README 版式重排 |
-| `49755b6e` | docs：翻译 BUILDING、细化记录 |
 | `657353d5` | docs：提交信息规范 |
+| `49755b6e` | docs：翻译 BUILDING、细化记录 |
+| `68ad1529` | docs：README 版式重排 |
+| `43f36c75` | docs：workflow 使用说明 |
+| `522db2ed` | ci：workflow 通用化 |
+| `59d207d0` | docs：记录同步过程 |
+| `a81789f4` | ci：合并后清理、文件权限修正 |
+| `ace504be` | sync：合并 AOSP 5.10.275 |
+| `73b7030b` | ci：临时 AOSP 同步 workflow |
+| `ae2ad081` | docs：重写 README |
+| `bae92cd9` | docs：新增 BUILDING.md |
+| `949fcc68` | config：启用 BBR |
+| `3f777ac1` | config：关闭 gki_defconfig 调试插桩 |
 
 ### 记录规则
 
