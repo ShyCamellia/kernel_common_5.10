@@ -34,10 +34,15 @@ jobs:
 
       - name: Fetch clang 12 (AOSP r416183b)
         run: |
-          git clone --depth 1 --filter=blob:none --sparse https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 /tmp/clang-prebuilt
+          git clone --depth 1 --filter=blob:none --no-checkout -b android12-release \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 /tmp/clang-prebuilt
           cd /tmp/clang-prebuilt
+          git sparse-checkout init --cone
           git sparse-checkout set clang-r416183b
-          ln -sf /lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5 || true
+          git checkout
+          ls -la clang-r416183b/bin/clang
+          TINFO=$(ldconfig -p | awk '/libtinfo.so.6/{print $NF; exit}')
+          if [ -n "$TINFO" ]; then sudo ln -sf "$TINFO" /usr/lib/x86_64-linux-gnu/libtinfo.so.5; fi
           echo "/tmp/clang-prebuilt/clang-r416183b/bin" >> "$GITHUB_PATH"
           /tmp/clang-prebuilt/clang-r416183b/bin/clang --version
 
