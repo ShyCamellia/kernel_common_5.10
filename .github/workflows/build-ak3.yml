@@ -1,0 +1,61 @@
+name: build-ak3
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: android12-5.10-lts
+          fetch-depth: 1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev clang lld llvm zip
+
+      - name: Stub vendor Kconfigs
+        run: |
+          rm -f kernel/oplus_cpu
+          mkdir -p kernel/oplus_cpu/sched
+          : > kernel/oplus_cpu/sched/Kconfig
+          rm -f drivers/soc/oplus/storage
+          mkdir -p drivers/soc/oplus/storage
+          : > drivers/soc/oplus/storage/Kconfig
+          : > drivers/soc/oplus/storage/Makefile
+
+      - name: Configure
+        run: make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- gki_defconfig
+
+      - name: Build Image
+        run: make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image
+
+      - name: Package AnyKernel3
+        run: |
+          set -e
+          VERSION=$(awk '/^SUBLEVEL/{print $3}' Makefile)
+          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git anykernel3
+          cd anykernel3
+          rm -rf .git
+          cp ../arch/arm64/boot/Image ./Image
+          sed -i "s|^kernel.string=.*|kernel.string=kernel_common_5.10 (Linux 5.10.${VERSION})|" anykernel.sh
+          sed -i "s|^do.devicecheck=.*|do.devicecheck=0|" anykernel.sh
+          sed -i "s|^device.name1=.*|device.name1=PHK110|" anykernel.sh
+          sed -i "s|^BLOCK=.*|BLOCK=/dev/block/bootdevice/by-name/boot;|" anykernel.sh
+          sed -i "s|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=1;|" anykernel.sh
+          zip -r9 "../AK3-kernel_common_5.10-5.10.${VERSION}.zip" . -x '*.git*'
+
+      - name: Upload AK3
+        uses: actions/upload-artifact@v7
+        with:
+          name: AK3
+          path: AK3-*.zip
+          if-no-files-found: error
