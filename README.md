@@ -85,43 +85,131 @@ zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
 仓库自带手动触发的 workflow：`.github/workflows/sync-aosp.yml`。
 
 - 触发：**Actions → sync-aosp → Run workflow**
-- 默认拉取 AOSP `android12-5.10-lts`，合并到 `sync/aosp` 分支，不碰默认分支
+- 输入：`upstream_repo`、`upstream_ref`、`branch`（默认合到 `sync/aosp`）
+- 默认拉取 AOSP `android12-5.10-lts`，合并到目标分支，不碰默认分支
 - 合并干净：直接推送 merge commit
 - 有冲突：推送一个带冲突标记的 WIP 提交，并写入 `sync-report.txt` / `conflicts.txt`
 - 版本号从上游 `Makefile` 的 `SUBLEVEL` 自动读取
 
-冲突解决后，再把 `sync/aosp` fast-forward 到默认分支。
+冲突解决后，再把同步分支 fast-forward 到默认分支。
 
 ## 变更记录
 
+> 日志式记录，按时间倒序追加。新条目请遵循下方「记录规则」。
+
 ### 2026-12-02 · 同步 AOSP 5.10.275
 
-合并 `5.10.257 → 5.10.275` 共 19 个 stable 版本。5 处冲突，全部手工解决：
-
 <details>
-<summary><b>展开冲突处理明细</b></summary>
+<summary>展开：19 个 stable 版本合并、5 处冲突处理、遗留项</summary>
+
+| 项 | 内容 |
+| :--- | :--- |
+| 类型 | sync |
+| 范围 | 全树，`5.10.257 → 5.10.275` |
+| 动机 | 补齐 19 个 stable 版本的安全与稳定性修复 |
+| 方式 | 临时 Actions workflow 在 runner 上 `git fetch` AOSP 后三方合并，冲突本地手工解决 |
+| 结果 | merge commit `75e8f34`，父提交：`9169d5f` + AOSP `3c6d522` |
+
+**冲突处理**
 
 | 文件 | 处理 |
 | :--- | :--- |
 | `mm/Kconfig` | 保留 OPLUS `CONT_PTE_HUGEPAGE` 配置组，同时加入上游 `KMAP_LOCAL` |
 | `kernel/fork.c` | 上游 `uprobe_start_dup_mmap()` + 写锁，与 OPLUS 的 `rsv1` 保存合并 |
 | `fs/inode.c` | 采用上游 `xa_destroy()`，保留 CHP 下对 `nrexceptional` 的放宽 |
-| `mm/memory.c` | 保留 OPLUS cont-pte COW 路径，采用上游 `cow_user_page()` 的 int 返回值和 `-EFAULT` → SIGBUS；`cow_cont_pte_user_page()` 的 bool 返回值已适配 |
-| `fs/f2fs/compress.c` | **整文件保留 OPLUS 版本**，因此未吸收 5.10.257→275 的 f2fs 压缩修复 |
+| `mm/memory.c` | 保留 OPLUS cont-pte COW 路径，采用上游 `cow_user_page()` 的 int 返回值和 `-EFAULT` → SIGBUS |
+| `fs/f2fs/compress.c` | 整文件保留 OPLUS 版本 |
+
+**额外修复**
+
+- `cow_cont_pte_user_page()` 返回 `bool`，合并后调用方改用 `int` 语义，已适配为
+  `? 0 : -EFAULT`，否则成功会被当成错误码
+
+**遗留**
+
+- `fs/f2fs/compress.c` 未吸收 257→275 的 f2fs 压缩修复（OPLUS 重写与上游重构冲突过深）
+- **未编译验证**
+
+**回滚**
+
+```sh
+git revert -m 1 75e8f34
+```
 
 </details>
 
-> [!WARNING]
-> 本次合并未做编译验证，需要一次完整构建确认。
+### 2026-12-02 · 生产化配置与文档
 
-### 2026-12-02 · 生产化配置
+<details>
+<summary>展开：defconfig、BUILDING、README、workflow</summary>
 
-- `gki_defconfig` 关闭调试插桩：`KASAN`、`KFENCE`、`UBSAN`、
-  `PAGE_OWNER`、`DEBUG_MEMORY_INIT`、`DEBUG_INFO`
-- 启用 `TCP_CONG_ADVANCED=y`、`TCP_CONG_BBR=y`
-- 新增 [BUILDING.md](BUILDING.md)
-- 保留：`SCHEDSTATS`（影响 `struct sched_entity`，动了会破坏 GKI ABI）、
-  `CFI_CLANG`、`INIT_ON_ALLOC_DEFAULT_ON`（安全项）
+| 项 | 内容 |
+| :--- | :--- |
+| 类型 | config / docs / ci |
+| 范围 | `arch/arm64/configs/gki_defconfig`、`BUILDING.md`、`README.md`、`.github/workflows/sync-aosp.yml` |
+| 动机 | 去掉发布内核不该带的调试插桩；补齐构建说明；把上游同步流程固化 |
+
+**配置改动**
+
+- 删除：`KASAN`、`KASAN_HW_TAGS`、`KFENCE`、`UBSAN`、`PAGE_OWNER`、
+  `DEBUG_MEMORY_INIT`、`DEBUG_INFO`
+- 新增：`TCP_CONG_ADVANCED`、`TCP_CONG_BBR`
+- 保留：`SCHEDSTATS`（GKI ABI）、`CFI_CLANG`、`INIT_ON_ALLOC_DEFAULT_ON`（安全）
+
+**其他**
+
+- 新增 `BUILDING.md`，README 重写
+- 修正 `gki_defconfig`、`Makefile` 的可执行位（100755 → 100644）
+- 恢复并通用化 `sync-aosp` workflow
+- README/BUILDING 版本号更新到 5.10.275
+
+**验证**
+
+未编译。刷机后执行：
+
+```sh
+zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
+```
+
+**回滚**
+
+```sh
+git revert 061bc49
+```
+
+</details>
+
+### 记录规则
+
+每次改动追加一条，按时间倒序。模板：
+
+```markdown
+### YYYY-MM-DD · 一句话标题
+
+<details>
+<summary>展开：影响范围与细节</summary>
+
+| 项 | 内容 |
+| :--- | :--- |
+| 类型 | sync / config / code / docs / ci / fix |
+| 范围 | 涉及的文件或目录 |
+| 动机 | 为什么做 |
+| 改动 | 做了什么 |
+| 风险 | 冲突、ABI、未验证项 |
+| 验证 | 命令与结果；未验证就写「未验证」及原因 |
+| 回滚 | `git revert <sha>` 或恢复步骤 |
+
+</details>
+```
+
+约定：
+
+- **一次独立改动一条**，不把无关内容混在一起
+- **必须写验证状态**，不允许默认「应该没问题」
+- 冲突要列出文件和解决方式
+- 涉及 GKI ABI 的改动单独标注
+- 条目末尾附提交 SHA，方便回滚和追溯
+- 只记录已经落到仓库的改动；计划中的内容放「已知问题」
 
 ## 已知问题
 

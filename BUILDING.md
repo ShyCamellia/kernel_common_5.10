@@ -1,67 +1,68 @@
-# kernel_common_5.10 — OnePlus PHK110 (Ace 2) base
+# kernel_common_5.10 — OnePlus PHK110（Ace 2）内核基线
 
-Android Common Kernel `android12-5.10-lts` (Linux 5.10.275) with the
-OPLUS vendor merge for PHK110 / SM8475. This directory is the `common`
-component of a `kernel_platform` checkout; it is not a standalone GKI
-tree.
+基于 AOSP Android Common Kernel `android12-5.10-lts`（Linux 5.10.275），
+叠加 OPLUS 针对 PHK110 / SM8475 的 vendor 合并。
 
-## Tree layout
+本目录是 `kernel_platform` 的 `common` 子树，不是可独立编译的 GKI 树。
 
-| Path | Role |
-| --- | --- |
-| `arch/`, `kernel/`, `mm/`, ... | ACK 5.10.275 |
-| `mm/cont_pte_hugepage.c`, `mm/chp_ext.h` | OPLUS contiguous-PTE hugepage |
-| `fs/f2fs/lz4armv8/`, `fs/f2fs/f2fs_lz4.h` | arm64 LZ4 acceleration for f2fs compression |
-| `kernel/oplus_cpu` | symlink to `vendor/oplus/kernel/cpu` (platform tree) |
-| `build.config.msm.*` | symlinks to `msm-kernel` build configs |
-| `android/abi_gki_aarch64_oplus_internal` | symlink to the OPLUS internal KMI list |
+## 树结构
 
-The symlinks above only resolve inside a full `kernel_platform`
-checkout (`kernel_platform/common`, `kernel_platform/msm-kernel`,
-`kernel_platform/vendor/oplus`).
+| 路径 | 作用 |
+| :--- | :--- |
+| `arch/`、`kernel/`、`mm/`、…… | ACK 5.10.275 主体 |
+| `mm/cont_pte_hugepage.c`、`mm/chp_ext.h` | OPLUS 连续 PTE 大页 |
+| `fs/f2fs/lz4armv8/`、`fs/f2fs/f2fs_lz4.h` | f2fs 定长压缩的 arm64 LZ4 加速 |
+| `kernel/oplus_cpu` | 指向 `vendor/oplus/kernel/cpu` 的符号链接（平台树） |
+| `build.config.msm.*` | 指向 `msm-kernel` 构建配置的符号链接 |
+| `android/abi_gki_aarch64_oplus_internal` | 指向 OPLUS 内部 KMI 列表的符号链接 |
 
-## Building
+上面的符号链接只有在完整 `kernel_platform` 中才能解析：
 
-GKI image only:
+```
+kernel_platform/common
+kernel_platform/msm-kernel
+kernel_platform/vendor/oplus
+```
+
+## 构建
+
+仅构建 GKI 镜像：
 
 ```sh
 BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh
 ```
 
-Full device kernel: use the OnePlusOSS `kernel_manifest`, not this
-tree on its own.
+完整设备内核：使用 OnePlusOSS 的 `kernel_manifest`，不要单独编译本树。
 
-## Configuration policy
+## 配置策略
 
-`arch/arm64/configs/gki_defconfig` is kept production-oriented. The
-following debug features are deliberately disabled:
+`arch/arm64/configs/gki_defconfig` 保持生产取向，以下调试功能被有意关闭：
 
-- `KASAN`, `KFENCE`, `UBSAN` — runtime instrumentation
-- `PAGE_OWNER`, `DEBUG_MEMORY_INIT` — debug tracking
-- `DEBUG_INFO` — build time and image size only
+| 配置项 | 原因 |
+| :--- | :--- |
+| `KASAN`、`KFENCE`、`UBSAN` | 运行时插桩 |
+| `PAGE_OWNER`、`DEBUG_MEMORY_INIT` | 调试追踪 |
+| `DEBUG_INFO` | 只影响构建时间和镜像体积 |
 
-`CONFIG_SCHEDSTATS` stays enabled on purpose: it changes
-`struct sched_entity` and therefore the GKI ABI. `CONFIG_CFI_CLANG`
-and `CONFIG_INIT_ON_ALLOC_DEFAULT_ON` stay on as security features.
+`CONFIG_SCHEDSTATS` 有意保留：它会改变 `struct sched_entity` 的布局，进而影响
+GKI ABI。`CONFIG_CFI_CLANG` 与 `CONFIG_INIT_ON_ALLOC_DEFAULT_ON` 作为安全项保留。
 
-Verify what a built kernel really contains:
+确认构建出的内核实际带了哪些配置：
 
 ```sh
 zcat /proc/config.gz | grep -E 'KASAN|KFENCE|UBSAN|PAGE_OWNER|DEBUG_INFO'
 ```
 
-If they still show `=y`, the build flags (not this file) are
-re-enabling them.
+如果仍然输出 `=y`，说明是构建参数（而不是这个文件）重新打开了它们。
 
-## Network
+## 网络
 
-`CONFIG_TCP_CONG_ADVANCED` and `CONFIG_TCP_CONG_BBR` are enabled, so
-userspace can select BBR (`net.ipv4.tcp_congestion_control=bbr`).
-`CONFIG_NET_SCH_FQ` is already enabled.
+已启用 `CONFIG_TCP_CONG_ADVANCED` 与 `CONFIG_TCP_CONG_BBR`，用户空间可以选择
+BBR（`net.ipv4.tcp_congestion_control=bbr`）。`CONFIG_NET_SCH_FQ` 原本已启用。
 
 ## GKI ABI
 
-`KMI_ENFORCED=1` and `TRIM_NONLISTED_KMI=1`. Do not change exported
-symbols, struct layouts or vendor hook signatures without updating
-`android/abi_gki_aarch64*`. In particular, do not disable
-`CONFIG_SCHEDSTATS` or other options that change struct layouts.
+`KMI_ENFORCED=1`、`TRIM_NONLISTED_KMI=1`。不要修改导出符号、结构体布局或
+vendor hook 签名，除非同步更新 `android/abi_gki_aarch64*`。
+
+尤其注意不要关闭 `CONFIG_SCHEDSTATS` 或其他会改变结构体布局的配置项。
