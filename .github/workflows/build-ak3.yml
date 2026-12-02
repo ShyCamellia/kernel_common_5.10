@@ -65,11 +65,11 @@ jobs:
           sed -i "s|^device.name1=.*|device.name1=PHK110|" anykernel.sh
           sed -i "s|^BLOCK=.*|BLOCK=boot;|" anykernel.sh
           sed -i "s|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=auto;|" anykernel.sh
-          zip -r9 "../AK3-kernel_common_5.10-5.10.${VERSION}.zip" . -x '*.git*'
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
 
       - name: Upload AK3
         uses: actions/upload-artifact@v7
         with:
-          name: AK3
-          path: AK3-*.zip
+          name: AK3-kernel_common_5.10-5.10.${{ env.VERSION }}
+          path: anykernel3/*
           if-no-files-found: error
