@@ -49,7 +49,7 @@ jobs:
       - name: Repo sync
         run: |
           cd platform
-          /tmp/repo sync -c -j"$(nproc)" --depth=1 --no-clone-bundle --no-tags --force-sync
+          /tmp/repo sync -c -j"$(nproc)" --no-clone-bundle --no-tags --force-sync
 
       - name: Install clang 12
         run: |
