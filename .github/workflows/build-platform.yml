@@ -34,19 +34,22 @@ jobs:
           sudo apt-get install -y git curl python3 build-essential bc bison flex libssl-dev libelf-dev zip rsync ccache
           curl -sSL -o /tmp/repo https://storage.googleapis.com/git-repo-downloads/repo
           chmod +x /tmp/repo
-          # The bundled clang 12 links ld.lld against libxml2.so.2, which newer
-          # runner images no longer ship. Install just that shared object from
-          # the noble runtime package instead of relying on apt indices.
+          # The bundled clang 12 links ld.lld against libxml2.so.2, and the
+          # noble libxml2 in turn needs libicuuc.so.74. Newer runner images
+          # ship neither, so pull both runtime packages from noble.
           arch=$(dpkg --print-architecture)
           case "$arch" in
             amd64|i386) ubuntu_archive=http://archive.ubuntu.com/ubuntu ;;
             *)          ubuntu_archive=http://ports.ubuntu.com/ubuntu-ports ;;
           esac
-          deb=$(curl -fsSL "$ubuntu_archive/dists/noble/main/binary-${arch}/Packages.gz" \
-                | gzip -dc | awk '$1=="Package:" && $2=="libxml2" {f=1} f && /^Filename:/ && !d {print $2; d=1}')
-          curl -fsSLo /tmp/libxml2.deb "$ubuntu_archive/${deb}"
-          dpkg-deb -x /tmp/libxml2.deb /tmp/libxml2-root
-          sudo cp -a /tmp/libxml2-root/usr/lib/*/libxml2.so.2* /usr/local/lib/
+          packages=$(curl -fsSL "$ubuntu_archive/dists/noble/main/binary-${arch}/Packages.gz" | gzip -dc)
+          for pkg in libxml2 libicu74; do
+            deb=$(printf '%s\n' "$packages" | awk -v p="$pkg" '$1=="Package:" && $2==p {f=1} f && /^Filename:/ && !d {print $2; d=1}')
+            if [ -z "$deb" ]; then echo "$pkg not found in noble main"; exit 1; fi
+            curl -fsSLo "/tmp/${pkg}.deb" "$ubuntu_archive/${deb}"
+            dpkg-deb -x "/tmp/${pkg}.deb" "/tmp/${pkg}-root"
+            sudo cp -a /tmp/${pkg}-root/usr/lib/*/lib*.so.* /usr/local/lib/
+          done
           sudo ldconfig
 
       - name: Repo init and sync
