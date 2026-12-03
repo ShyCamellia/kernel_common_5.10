@@ -1,0 +1,91 @@
+name: build-platform
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_ref:
+        description: "Manifest branch"
+        default: "oneplus/sm8475"
+        required: false
+      manifest_file:
+        description: "Manifest XML"
+        default: "oneplus_ace2_b.xml"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          df -h
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git curl python3 bc bison flex libssl-dev libelf-dev zip rsync
+          curl -sSL -o /tmp/repo https://storage.googleapis.com/git-repo-downloads/repo
+          chmod +x /tmp/repo
+
+      - name: Repo init and patch manifest
+        run: |
+          mkdir -p platform
+          cd platform
+          /tmp/repo init -u https://github.com/OnePlusOSS/kernel_manifest \
+            -b "${{ inputs.manifest_ref }}" -m "${{ inputs.manifest_file }}" \
+            --depth=1 --no-clone-bundle --no-tags
+          FILE=".repo/manifests/${{ inputs.manifest_file }}"
+          sed -i 's#<remote fetch="https://github.com/OnePlusOSS" name="origin"/>#<remote fetch="https://github.com/OnePlusOSS" name="origin"/>\n  <remote fetch="https://github.com/ShyCamellia" name="shy"/>#' "$FILE"
+          sed -i 's#<project remote="origin" name="android_kernel_common_oneplus_sm8475" path="kernel_platform/common" revision="[^"]*"#<project remote="shy" name="kernel_common_5.10" path="kernel_platform/common" revision="android12-5.10-lts"#' "$FILE"
+          grep -q 'kernel_common_5.10' "$FILE"
+          grep -n 'kernel_platform/common' "$FILE"
+
+      - name: Repo sync
+        run: |
+          cd platform
+          /tmp/repo sync -c -j"$(nproc)" --depth=1 --no-clone-bundle --no-tags --force-sync
+
+      - name: Install clang 12
+        run: |
+          git clone --depth 1 --filter=blob:none --no-checkout -b android12-release \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 /tmp/clang-prebuilt
+          cd /tmp/clang-prebuilt
+          git sparse-checkout init --cone
+          git sparse-checkout set clang-r416183b
+          git checkout
+          TINFO=$(ldconfig -p | awk '/libtinfo.so.6/{print $NF; exit}')
+          if [ -n "$TINFO" ]; then sudo ln -sf "$TINFO" /usr/lib/x86_64-linux-gnu/libtinfo.so.5; fi
+          echo "/tmp/clang-prebuilt/clang-r416183b/bin" >> "$GITHUB_PATH"
+
+      - name: Build Image in platform
+        run: |
+          cd platform/kernel_platform/common
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- gki_defconfig
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image
+
+      - name: Package AnyKernel3
+        run: |
+          set -e
+          V=$(awk '/^SUBLEVEL/{print $3}' platform/kernel_platform/common/Makefile)
+          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git anykernel3
+          cd anykernel3
+          rm -rf .git
+          cp ../platform/kernel_platform/common/arch/arm64/boot/Image ./Image
+          sed -i "s|^kernel.string=.*|kernel.string=kernel_common_5.10 (Linux 5.10.${V})|" anykernel.sh
+          sed -i "s|^do.devicecheck=.*|do.devicecheck=0|" anykernel.sh
+          sed -i "s|^BLOCK=.*|BLOCK=boot;|" anykernel.sh
+          sed -i "s|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=auto;|" anykernel.sh
+          echo "VERSION=${V}" >> "$GITHUB_ENV"
+
+      - name: Upload AK3
+        uses: actions/upload-artifact@v7
+        with:
+          name: AK3-kernel_common_5.10-5.10.${{ env.VERSION }}
+          path: anykernel3/*
+          if-no-files-found: error
