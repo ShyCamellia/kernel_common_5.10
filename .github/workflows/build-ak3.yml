@@ -31,7 +31,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git curl python3 build-essential bc bison flex libssl-dev libelf-dev zip rsync ccache
+          sudo apt-get install -y git curl python3 build-essential bc bison flex libssl-dev libelf-dev zip rsync ccache libxml2
           curl -sSL -o /tmp/repo https://storage.googleapis.com/git-repo-downloads/repo
           chmod +x /tmp/repo
 
@@ -50,7 +50,7 @@ jobs:
           mv kernel_src platform/kernel_platform/common
 
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.ccache
           key: ccache-${{ runner.os }}-${{ github.ref_name }}-${{ github.sha }}
@@ -66,6 +66,7 @@ jobs:
           tar -xzf /tmp/clang.tar.gz -C /tmp/clang
           echo "/tmp/clang/bin" >> "$GITHUB_PATH"
           /tmp/clang/bin/clang --version
+          /tmp/clang/bin/ld.lld --version
 
       - name: Configure
         run: |
