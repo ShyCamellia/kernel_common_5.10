@@ -1,0 +1,79 @@
+name: sync-aosp
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_repo:
+        description: "Upstream git URL"
+        default: "https://android.googlesource.com/kernel/common"
+        required: false
+      upstream_ref:
+        description: "Upstream branch"
+        default: "android12-5.10-lts"
+        required: false
+      branch:
+        description: "Branch to push the merge to"
+        default: "sync/aosp"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: android12-5.10-lts
+          fetch-depth: 0
+
+      - name: Git identity
+        run: |
+          git config user.name "dsh-sync-bot"
+          git config user.email "dsh-sync-bot@users.noreply.github.com"
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream "${{ inputs.upstream_repo }}"
+          git fetch --no-tags upstream "${{ inputs.upstream_ref }}"
+
+      - name: Merge
+        id: merge
+        shell: bash
+        run: |
+          set -o pipefail
+          BASE_HEAD=$(git rev-parse HEAD)
+          VERSION=$(git show "upstream/${{ inputs.upstream_ref }}:Makefile" | awk '/^SUBLEVEL/{print $3}')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          git checkout -B "${{ inputs.branch }}"
+          if git merge --no-ff --no-edit -m "Merge AOSP ${{ inputs.upstream_ref }} (Linux 5.10.$VERSION)" "upstream/${{ inputs.upstream_ref }}"; then
+            echo "conflicts=false" >> "$GITHUB_OUTPUT"
+            printf "version=%s\nbase_head=%s\nclean merge\n" "$VERSION" "$BASE_HEAD" > sync-report.txt
+          else
+            echo "conflicts=true" >> "$GITHUB_OUTPUT"
+            git diff --name-only --diff-filter=U > conflicts.txt || true
+            {
+              printf "version=%s\n" "$VERSION"
+              printf "base_head=%s\n" "$BASE_HEAD"
+              printf "conflict_count=%s\n" "$(wc -l < conflicts.txt)"
+              printf -- "--- conflicted files ---\n"
+              cat conflicts.txt
+            } > sync-report.txt
+            git add -A
+            git commit -m "WIP: merge ${{ inputs.upstream_ref }} - unresolved conflicts" || true
+          fi
+          cat sync-report.txt
+
+      - name: Push
+        run: git push origin "${{ inputs.branch }}" --force
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f sync-report.txt ]; then
+            echo "### sync report" >> "$GITHUB_STEP_SUMMARY"
+            cat sync-report.txt >> "$GITHUB_STEP_SUMMARY"
+          fi
