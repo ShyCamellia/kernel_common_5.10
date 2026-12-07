@@ -2,78 +2,67 @@ name: sync-aosp
 
 on:
   workflow_dispatch:
-    inputs:
-      upstream_repo:
-        description: "Upstream git URL"
-        default: "https://android.googlesource.com/kernel/common"
-        required: false
-      upstream_ref:
-        description: "Upstream branch"
-        default: "android12-5.10-lts"
-        required: false
-      branch:
-        description: "Branch to push the merge to"
-        default: "sync/aosp"
-        required: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: sync-aosp
+  cancel-in-progress: false
 
 jobs:
   merge:
+    if: github.ref == 'refs/heads/android12-5.10-lts'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Checkout
+      - name: Checkout selected default-branch commit
         uses: actions/checkout@v5
         with:
-          ref: android12-5.10-lts
           fetch-depth: 0
 
-      - name: Git identity
+      - name: Fetch AOSP Android 12 LTS
         run: |
-          git config user.name "dsh-sync-bot"
-          git config user.email "dsh-sync-bot@users.noreply.github.com"
+          git fetch --no-tags https://android.googlesource.com/kernel/common \
+            refs/heads/android12-5.10-lts
 
-      - name: Fetch upstream
+      - name: Merge and publish review branch
         run: |
-          git remote add upstream "${{ inputs.upstream_repo }}"
-          git fetch --no-tags upstream "${{ inputs.upstream_ref }}"
+          upstream=$(git rev-parse FETCH_HEAD)
+          base=$(git rev-parse HEAD)
+          review_branch="sync/aosp-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          {
+            printf '### AOSP sync\n\n'
+            printf -- '- Base commit: `%s`\n- AOSP commit: `%s`\n\n' "$base" "$upstream"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Merge
-        id: merge
-        shell: bash
-        run: |
-          set -o pipefail
-          BASE_HEAD=$(git rev-parse HEAD)
-          VERSION=$(git show "upstream/${{ inputs.upstream_ref }}:Makefile" | awk '/^SUBLEVEL/{print $3}')
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          git checkout -B "${{ inputs.branch }}"
-          if git merge --no-ff --no-edit -m "Merge AOSP ${{ inputs.upstream_ref }} (Linux 5.10.$VERSION)" "upstream/${{ inputs.upstream_ref }}"; then
-            echo "conflicts=false" >> "$GITHUB_OUTPUT"
-            printf "version=%s\nbase_head=%s\nclean merge\n" "$VERSION" "$BASE_HEAD" > sync-report.txt
-          else
-            echo "conflicts=true" >> "$GITHUB_OUTPUT"
-            git diff --name-only --diff-filter=U > conflicts.txt || true
+          if git merge-base --is-ancestor "$upstream" "$base"; then
+            echo 'The selected base already contains this AOSP revision.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge --no-ff --no-edit -m 'Merge AOSP android12-5.10-lts' "$upstream"; then
             {
-              printf "version=%s\n" "$VERSION"
-              printf "base_head=%s\n" "$BASE_HEAD"
-              printf "conflict_count=%s\n" "$(wc -l < conflicts.txt)"
-              printf -- "--- conflicted files ---\n"
-              cat conflicts.txt
-            } > sync-report.txt
-            git add -A
-            git commit -m "WIP: merge ${{ inputs.upstream_ref }} - unresolved conflicts" || true
+              echo 'Merge failed. No branch was pushed.'
+              echo
+              echo 'Unmerged paths, if any:'
+              echo '```text'
+              git diff --name-only --diff-filter=U
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+              git merge --abort
+            fi
+            exit 1
           fi
-          cat sync-report.txt
 
-      - name: Push
-        run: git push origin "${{ inputs.branch }}" --force
-
-      - name: Summary
-        if: always()
-        run: |
-          if [ -f sync-report.txt ]; then
-            echo "### sync report" >> "$GITHUB_STEP_SUMMARY"
-            cat sync-report.txt >> "$GITHUB_STEP_SUMMARY"
-          fi
+          git push origin "HEAD:refs/heads/$review_branch"
+          printf '[Review the merge](%s/%s/compare/android12-5.10-lts...%s?expand=1)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$review_branch" >> "$GITHUB_STEP_SUMMARY"
