@@ -19,7 +19,7 @@
 
 | 项目 | 配置 |
 | :--- | :--- |
-| 设备 | OnePlus Ace 2 · `PHK110` · `SM8475` |
+| 构建参考设备 | OnePlus Ace 2 · `PHK110` · `SM8475` |
 | 默认分支 | [`android12-5.10-lts`](https://github.com/ShyCamellia/kernel_common_5.10/tree/android12-5.10-lts) |
 | 内核版本 | 以 [Makefile](Makefile) 为准 |
 | 构建配置 | ARM64 · Clang 12 · [`gki_defconfig`](arch/arm64/configs/gki_defconfig) |
@@ -40,8 +40,12 @@
 > [!NOTE]
 > CI 覆盖镜像编译和打包，真机启动、厂商模块兼容性及设备树需要单独验证。
 
+### 刷入兼容性
+
+AnyKernel3 产物可在采用相同内核基线、且厂商模块 ABI/KMI 与启动布局兼容的 OPPO、一加和真我设备之间通刷。Ace 2 是当前构建使用的参考设备。
+
 > [!WARNING]
-> AnyKernel3 产物当前关闭了机型检查。刷入前请确认设备型号和系统版本匹配。
+> AnyKernel3 产物当前关闭了机型检查。刷入前请按目标固件核对内核分支与 KMI 代次、厂商模块兼容性及启动分区布局。仅凭 `5.10` 版本号无法确定兼容性。
 
 ### 同步 AOSP
 
