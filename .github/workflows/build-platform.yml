@@ -9,7 +9,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
     env:
       CCACHE_DIR: /home/runner/.ccache
       CCACHE_MAXSIZE: 2G
@@ -60,11 +59,8 @@ jobs:
           repo init -u https://github.com/Numbersf/kernel_manifest \
             -b oneplus/sm8475 -m oneplus_ace2_b.xml --no-tags --depth=1
           repo sync -j"$(nproc --all)" -c --no-tags --no-clone-bundle
-
-      - name: Replace common with current repo
-        run: |
-          rm -rf platform/kernel_platform/common
-          mv kernel_src platform/kernel_platform/common
+          rm -rf kernel_platform/common
+          mv ../kernel_src kernel_platform/common
 
       - name: Cache ccache
         uses: actions/cache@v5
@@ -85,31 +81,50 @@ jobs:
           /tmp/clang/bin/clang --version
           /tmp/clang/bin/ld.lld --version
 
-      - name: Build Image in platform
+      - name: Build Image and modules in platform
         run: |
           cd platform/kernel_platform/common
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
             CC="ccache clang" HOSTCC="ccache clang" HOSTCXX="ccache clang++" gki_defconfig
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
-            CC="ccache clang" HOSTCC="ccache clang" HOSTCXX="ccache clang++" -j"$(nproc)" Image
+            CC="ccache clang" HOSTCC="ccache clang" HOSTCXX="ccache clang++" -j"$(nproc)" Image modules
 
-      - name: Package AnyKernel3
+      - name: Package AnyKernel3 and modules
         run: |
-          set -e
           V=$(awk '/^SUBLEVEL/{print $3}' platform/kernel_platform/common/Makefile)
-          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git anykernel3
-          cd anykernel3
-          rm -rf .git
-          cp ../platform/kernel_platform/common/arch/arm64/boot/Image ./Image
-          sed -i "s|^kernel.string=.*|kernel.string=kernel_common_5.10 (Linux 5.10.${V})|" anykernel.sh
-          sed -i "s|^do.devicecheck=.*|do.devicecheck=0|" anykernel.sh
-          sed -i "s|^BLOCK=.*|BLOCK=boot;|" anykernel.sh
-          sed -i "s|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=auto;|" anykernel.sh
           echo "VERSION=${V}" >> "$GITHUB_ENV"
+          mkdir -p artifacts
+          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git anykernel3
+          (
+            cd anykernel3
+            rm -rf .git
+            cp ../platform/kernel_platform/common/arch/arm64/boot/Image ./Image
+            sed -i -e 's|^do.devicecheck=.*|do.devicecheck=0|' \
+              -e 's|^BLOCK=.*|BLOCK=boot;|' \
+              -e 's|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=auto;|' anykernel.sh
+            zip -r9 ../artifacts/AnyKernel3.zip . -x '.github/*' 'README.md'
+          )
+          cd platform
+          find . -type f -name '*.ko' -print0 > "$RUNNER_TEMP/kernel-modules.list"
+          if [ ! -s "$RUNNER_TEMP/kernel-modules.list" ]; then
+            echo "No kernel modules were generated"
+            exit 1
+          fi
+          tar --null -czf "../artifacts/kernel-modules-5.10.${V}.tar.gz" \
+            -T "$RUNNER_TEMP/kernel-modules.list"
 
       - name: Upload AK3
         uses: actions/upload-artifact@v7
         with:
-          name: AK3-kernel_common_5.10-5.10.${{ env.VERSION }}
-          path: anykernel3/*
+          name: AnyKernel3
+          path: artifacts/AnyKernel3.zip
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload kernel modules
+        uses: actions/upload-artifact@v7
+        with:
+          name: kernel-modules-5.10.${{ env.VERSION }}
+          path: artifacts/kernel-modules-*.tar.gz
+          compression-level: 0
           if-no-files-found: error
