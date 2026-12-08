@@ -66,17 +66,39 @@ static DEFINE_MUTEX(fixmap_lock);
 void set_swapper_pgd(pgd_t *pgdp, pgd_t pgd)
 {
 	pgd_t *fixmap_pgdp;
+#ifdef CONFIG_ARM64_VA_BITS_39
+	bool trace = pgdp == pgd_offset_k(0xffffffc040000000UL);
+	pgd_t alias = __pgd(0), direct = __pgd(0), after = __pgd(0);
+#endif
 
 	spin_lock(&swapper_pgdir_lock);
 	fixmap_pgdp = pgd_set_fixmap(__pa_symbol(pgdp));
 	WRITE_ONCE(*fixmap_pgdp, pgd);
+#ifdef CONFIG_ARM64_VA_BITS_39
+	if (trace) {
+		alias = READ_ONCE(*fixmap_pgdp);
+		direct = READ_ONCE(*pgdp);
+	}
+#endif
 	/*
 	 * We need dsb(ishst) here to ensure the page-table-walker sees
 	 * our new entry before set_p?d() returns. The fixmap's
 	 * flush_tlb_kernel_range() via clear_fixmap() does this for us.
 	 */
 	pgd_clear_fixmap();
+#ifdef CONFIG_ARM64_VA_BITS_39
+	if (trace)
+		after = READ_ONCE(*pgdp);
+#endif
 	spin_unlock(&swapper_pgdir_lock);
+#ifdef CONFIG_ARM64_VA_BITS_39
+	if (trace)
+		printk_deferred(KERN_INFO "ace2v-pgdiag: store expected=%016llx alias=%016llx direct=%016llx after=%016llx\n",
+			(unsigned long long)pgd_val(pgd),
+			(unsigned long long)pgd_val(alias),
+			(unsigned long long)pgd_val(direct),
+			(unsigned long long)pgd_val(after));
+#endif
 }
 
 pgprot_t phys_mem_access_prot(struct file *file, unsigned long pfn,

@@ -37,6 +37,16 @@ static inline pmd_t *pmd_alloc_track(struct mm_struct *mm, pud_t *pud,
 		if (__pmd_alloc(mm, pud, address))
 			return NULL;
 		*mod_mask |= PGTBL_PUD_MODIFIED;
+#ifdef CONFIG_ARM64_VA_BITS_39
+		if (mm == &init_mm && pgd_index(address) ==
+		    pgd_index(0xffffffc040000000UL)) {
+			pud_t entry = READ_ONCE(*pud);
+
+			printk_deferred(KERN_INFO "ace2v-pgdiag: caller entry=%016llx\n",
+					(unsigned long long)pud_val(entry));
+			return pmd_offset_lockless(pud, entry, address);
+		}
+#endif
 	}
 
 	return pmd_offset(pud, address);

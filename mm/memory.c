@@ -7043,17 +7043,33 @@ int __pmd_alloc(struct mm_struct *mm, pud_t *pud, unsigned long address)
 {
 	spinlock_t *ptl;
 	pmd_t *new = pmd_alloc_one(mm, address);
+	pud_t entry;
+
 	if (!new)
 		return -ENOMEM;
 
 	smp_wmb(); /* See comment in __pte_alloc */
 
 	ptl = pud_lock(mm, pud);
-	if (!pud_present(*pud)) {
+	entry = READ_ONCE(*pud);
+#ifdef CONFIG_ARM64_VA_BITS_39
+	if (mm == &init_mm && pgd_index(address) ==
+	    pgd_index(0xffffffc040000000UL))
+		printk_deferred(KERN_INFO "ace2v-pgdiag: alloc locked entry=%016llx populate=%d\n",
+				(unsigned long long)pud_val(entry),
+				!pud_present(entry));
+#endif
+	if (!pud_present(entry)) {
 		mm_inc_nr_pmds(mm);
 		pud_populate(mm, pud, new);
 	} else	/* Another has populated it */
 		pmd_free(mm, new);
+#ifdef CONFIG_ARM64_VA_BITS_39
+	if (mm == &init_mm && pgd_index(address) ==
+	    pgd_index(0xffffffc040000000UL))
+		printk_deferred(KERN_INFO "ace2v-pgdiag: alloc done entry=%016llx\n",
+			(unsigned long long)pud_val(READ_ONCE(*pud)));
+#endif
 	spin_unlock(ptl);
 	return 0;
 }
