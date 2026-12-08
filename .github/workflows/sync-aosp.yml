@@ -1,74 +1,94 @@
 name: sync-aosp
 
 on:
+  schedule:
+    - cron: "0 2 * * 0"
   workflow_dispatch:
-    inputs:
-      upstream_repo:
-        description: "Upstream git URL"
-        default: "https://android.googlesource.com/kernel/common"
-        required: false
-      upstream_ref:
-        description: "Upstream branch"
-        default: "android12-5.10-lts"
-        required: false
-      branch:
-        description: "Branch to push the merge to"
-        default: "sync/aosp"
-        required: false
 
 permissions:
   contents: write
 
+env:
+  UPSTREAM_REPO: https://android.googlesource.com/kernel/common
+  UPSTREAM_REF: android12-5.10-lts
+  UPSTREAM_BRANCH: android12-5.10-lts
+  OPLUS_BRANCH: oplus-oem-android12-5.10-lts
+
 jobs:
   merge:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v5
         with:
-          ref: android12-5.10-lts
+          ref: oplus-oem-android12-5.10-lts
           fetch-depth: 0
 
-      - name: Git identity
-        run: |
-          git config user.name "dsh-sync-bot"
-          git config user.email "dsh-sync-bot@users.noreply.github.com"
-
-      - name: Fetch upstream
-        run: |
-          git remote add upstream "${{ inputs.upstream_repo }}"
-          git fetch --no-tags upstream "${{ inputs.upstream_ref }}"
-
-      - name: Merge
-        id: merge
+      - name: Sync upstream and merge
+        id: sync
         shell: bash
         run: |
           set -o pipefail
+          git config user.name "dsh-sync-bot"
+          git config user.email "dsh-sync-bot@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM_REPO"
+
+          # Fetch the complete upstream history, not a shallow branch snapshot.
+          git fetch --no-tags upstream \
+            "refs/heads/$UPSTREAM_REF:refs/remotes/upstream/$UPSTREAM_REF"
+          git show "upstream/$UPSTREAM_REF:Makefile" >/dev/null
+
+          # Keep the repository's upstream mirror exactly at the AOSP branch.
+          git push origin "upstream/$UPSTREAM_REF:refs/heads/$UPSTREAM_BRANCH" --force
+          git fetch origin \
+            "refs/heads/$UPSTREAM_BRANCH:refs/remotes/origin/$UPSTREAM_BRANCH" \
+            "refs/heads/$OPLUS_BRANCH:refs/remotes/origin/$OPLUS_BRANCH"
+
+          VERSION=$(git show "upstream/$UPSTREAM_REF:Makefile" | awk '/^SUBLEVEL/{print $3}')
+          if [ -z "$VERSION" ]; then
+            echo "Could not determine the upstream kernel version"
+            exit 1
+          fi
+          DATE=$(date -u +%Y%m%d)
+          BRANCH="oplus-oem-android12-5.10-lts-$DATE"
+          suffix=0
+          while git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" >/dev/null 2>&1; do
+            suffix=$((suffix + 1))
+            BRANCH="oplus-oem-android12-5.10-lts-$DATE-$suffix"
+          done
+
+          git switch --create "$BRANCH" "refs/remotes/origin/$OPLUS_BRANCH"
           BASE_HEAD=$(git rev-parse HEAD)
-          VERSION=$(git show "upstream/${{ inputs.upstream_ref }}:Makefile" | awk '/^SUBLEVEL/{print $3}')
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          git checkout -B "${{ inputs.branch }}"
-          if git merge --no-ff --no-edit -m "Merge AOSP ${{ inputs.upstream_ref }} (Linux 5.10.$VERSION)" "upstream/${{ inputs.upstream_ref }}"; then
-            echo "conflicts=false" >> "$GITHUB_OUTPUT"
-            printf "version=%s\nbase_head=%s\nclean merge\n" "$VERSION" "$BASE_HEAD" > sync-report.txt
+          if git merge --no-ff --no-edit \
+              -m "Merge AOSP $UPSTREAM_REF (Linux 5.10.$VERSION)" \
+              "refs/remotes/origin/$UPSTREAM_BRANCH"; then
+            STATUS=clean
+            printf 'branch=%s\nversion=%s\nbase_head=%s\nstatus=clean\n' \
+              "$BRANCH" "$VERSION" "$BASE_HEAD" > sync-report.txt
           else
-            echo "conflicts=true" >> "$GITHUB_OUTPUT"
+            STATUS=conflicts
             git diff --name-only --diff-filter=U > conflicts.txt || true
+            if [ ! -s conflicts.txt ]; then
+              echo "Merge failed without unresolved conflicts"
+              exit 1
+            fi
             {
-              printf "version=%s\n" "$VERSION"
-              printf "base_head=%s\n" "$BASE_HEAD"
-              printf "conflict_count=%s\n" "$(wc -l < conflicts.txt)"
-              printf -- "--- conflicted files ---\n"
+              printf 'branch=%s\nversion=%s\nbase_head=%s\nstatus=conflicts\n' \
+                "$BRANCH" "$VERSION" "$BASE_HEAD"
+              printf 'conflict_count=%s\n--- conflicted files ---\n' "$(wc -l < conflicts.txt)"
               cat conflicts.txt
             } > sync-report.txt
+            # Preserve the conflict markers and index state for manual resolution.
             git add -A
-            git commit -m "WIP: merge ${{ inputs.upstream_ref }} - unresolved conflicts" || true
+            git commit -m "WIP: merge AOSP $UPSTREAM_REF - unresolved conflicts"
           fi
-          cat sync-report.txt
 
-      - name: Push
-        run: git push origin "${{ inputs.branch }}" --force
+          git push origin "HEAD:refs/heads/$BRANCH"
+          {
+            echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+            echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          }
+          cat sync-report.txt
 
       - name: Summary
         if: always()
