@@ -74,11 +74,16 @@ enum fixed_addresses {
 	 * Temporary boot-time mappings, used by early_ioremap(),
 	 * before ioremap() is functional.
 	 *
-	 * Reserve one extra page so a 256K mapping may start at any
-	 * offset within a page. early_ioremap() maps the page-aligned
-	 * physical range, so the initial offset can consume an extra page.
+	 * Keep the legacy 4K-page slot layout for the Ace 2V vendor stack.
+	 * Adding a page to each of the seven slots moves FIX_PGD away from
+	 * the address used by the stock kernel. An unaligned 256K request
+	 * may exceed the legacy per-slot limit and must be split by callers.
 	 */
+#ifdef CONFIG_ARM64_4K_PAGES
+#define NR_FIX_BTMAPS		(SZ_256K / PAGE_SIZE)
+#else
 #define NR_FIX_BTMAPS		((SZ_256K / PAGE_SIZE) + 1)
+#endif
 #define FIX_BTMAPS_SLOTS	7
 #define TOTAL_FIX_BTMAPS	(NR_FIX_BTMAPS * FIX_BTMAPS_SLOTS)
 
