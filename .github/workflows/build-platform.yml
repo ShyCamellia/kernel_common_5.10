@@ -48,8 +48,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y git curl python3 build-essential bc bison flex libssl-dev libelf-dev ccache
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/repo" https://storage.googleapis.com/git-repo-downloads/repo
-          chmod +x "$RUNNER_TEMP/repo"
 
           # Clang 12's ld.lld needs the libxml2 and ICU 74 runtime libraries.
           # Use the runner's signed Ubuntu 24.04 package indexes.
@@ -63,19 +61,24 @@ jobs:
           cp -a extracted/usr/lib/*/lib*.so.* lib/
           printf 'CLANG_RUNTIME_LIB=%s/lib\n' "$runtime_dir" >> "$GITHUB_ENV"
 
-      - name: Sync Ace 2 platform
-        run: |
-          export PATH="$RUNNER_TEMP:$PATH"
-          mkdir platform
-          cd platform
-          repo init -u https://github.com/Numbersf/kernel_manifest \
-            -b oneplus/sm8475 -m oneplus_ace2_b.xml --no-tags --depth=1
-          repo sync -j8 -c --no-tags --no-clone-bundle --retry-fetches=3
+      - name: Checkout Ace 2 vendor sources
+        uses: actions/checkout@v5
+        with:
+          repository: OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8475
+          ref: 3c9f70751bfa346b3aca2a901f79a8645bb43116
+          path: platform
+          sparse-checkout: |
+            vendor/oplus/kernel/cpu
+            vendor/oplus/kernel/storage
+          persist-credentials: false
 
-      - name: Replace platform common with selected checkout
+      - name: Assemble kernel build tree
         run: |
-          rm -rf platform/kernel_platform/common
+          mkdir -p platform/kernel_platform
+          test ! -e platform/kernel_platform/common
           mv kernel_src platform/kernel_platform/common
+          test -r platform/kernel_platform/common/kernel/oplus_cpu/sched/sched_tune/Makefile
+          test -r platform/kernel_platform/common/drivers/soc/oplus/storage/Makefile
 
       - name: Cache compiler outputs
         uses: actions/cache@v5
