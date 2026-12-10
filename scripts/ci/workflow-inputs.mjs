@@ -42,6 +42,18 @@ export function customizations(env, now = new Date(), random = () => crypto.rand
   return { branch, suffix: suffix === '-1' ? '' : `-${suffix || rand}`, timestamp, rand };
 }
 
+export const managerNames = { kernelsu: 'KernelSU', 'kernelsu-next': 'KernelSU-Next', bakasu: 'BakaSU', finasu: 'FinaSU' };
+
+export function artifactName(manager, version, features = {}) {
+  if (!Object.hasOwn(managerNames, manager)) throw new Error('Unknown artifact manager');
+  if (!/^\d+\.\d+\.\d+(?:[-.][A-Za-z0-9._-]+)?$/.test(version)) throw new Error('Invalid kernel version');
+  return [managerNames[manager], version,
+    ...(bool(features.susfs) ? ['SUSFS'] : []),
+    ...(bool(features.nomount) ? ['NoMount'] : []),
+    ...(bool(features.droidspaces) ? ['DS'] : []),
+  ].join('-');
+}
+
 export function matrix(env) {
   const selected = [
     ['kernelsu', 'INPUT_KERNELSU', false],
@@ -55,7 +67,7 @@ export function matrix(env) {
   const droidspaces = String(bool(env.INPUT_DROIDSPACES, false));
   return { include: selected.map(([manager]) => ({
     manager, susfs, nomount, droidspaces,
-    variant: `${manager}-susfs-${susfs}-nomount-${nomount}-droidspaces-${droidspaces}`,
+    variant: [managerNames[manager], susfs === 'true' && 'SUSFS', nomount === 'true' && 'NoMount', droidspaces === 'true' && 'DS'].filter(Boolean).join(' · '),
   })) };
 }
 
@@ -93,8 +105,15 @@ function main() {
     if (!/^[A-Za-z0-9._+-]+$/.test(release) || Buffer.byteLength(release) > 64) {
       throw new Error(`Invalid UTS_RELEASE (maximum 64 ASCII bytes): ${JSON.stringify(release)}`);
     }
-    append(env.GITHUB_ENV, { KERNEL_VERSION: release });
-    console.log(`UTS_RELEASE=${release}`);
+    const version = execFileSync('make', ['-s', 'ARCH=arm64', 'kernelversion'], { encoding: 'utf8' }).trim();
+    const name = artifactName(env.MANAGER, version, { susfs: env.SUSFS, nomount: env.NOMOUNT, droidspaces: env.DROIDSPACES });
+    const variant = [managerNames[env.MANAGER], bool(env.SUSFS) && 'SUSFS', bool(env.NOMOUNT) && 'NoMount', bool(env.DROIDSPACES) && 'DS'].filter(Boolean).join(' · ');
+    append(env.GITHUB_ENV, { KERNEL_VERSION: release, KERNEL_BASE_VERSION: version, ARTIFACT_NAME: name });
+    const record = JSON.parse(fs.readFileSync('build-customization.json', 'utf8'));
+    fs.writeFileSync('build-customization.json', JSON.stringify({ ...record, manager: managerNames[env.MANAGER], kernelVersion: version, kernelRelease: release, artifactName: name }, null, 2) + '\n');
+    if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY,
+      `## ShiYi · Kernel Forge\n\n**${variant}**\n\n| 构建信息 | 内容 |\n| --- | --- |\n| 管理器 | ${managerNames[env.MANAGER]} |\n| 内核版本 | ${version} |\n| 完整版本 | \`${release}\` |\n| SUSFS | ${bool(env.SUSFS) ? '启用' : '关闭'} |\n| NoMount | ${bool(env.NOMOUNT) ? '启用' : '关闭'} |\n| Droidspaces | ${bool(env.DROIDSPACES) ? '启用' : '关闭'} |\n\n产物：\`${name}.zip\`。编译与真机验证范围见仓库文档。\n`);
+    console.log(`UTS_RELEASE=${release}\nARTIFACT_NAME=${name}`);
   } else {
     throw new Error('Usage: workflow-inputs.mjs prepare|configure|check-release');
   }

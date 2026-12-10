@@ -1,6 +1,6 @@
-# GitHub kernel build workflow
+# ShiYi · Kernel Forge — 构建工作流
 
-`build-platform` builds one independently checked-out kernel per selected manager.
+**ShiYi · Kernel Forge（拾壹内核工坊）** 按管理器生成独立内核任务，并组合可选内核功能。
 GitHub dispatch has no native multi-select input, so KernelSU, KernelSU-Next,
 BakaSU and FinaSU have separate boolean checkboxes. FinaSU is selected by default;
 the other three are not. Selecting none fails the lightweight `prepare` job.
@@ -78,7 +78,22 @@ Device checks and the existing packaging target have not been retargeted here;
 verify the actual device before deploying any resulting Image.
 
 Vendor source commits, Clang 12 runtime setup, the pinned AnyKernel3 commit and the
-artifact selection remain fixed. Upload names include manager, SUSFS, NoMount and
-Droidspaces values, so separate manager jobs cannot overwrite each other's image
-or AnyKernel3 artifacts. Push-triggered builds use the default manager/features
-and upload both artifact forms.
+artifact selection remain fixed. Artifact names follow exactly:
+
+```text
+Manager-kernelversion[-SUSFS][-NoMount][-DS]
+```
+
+The display names are `KernelSU`, `KernelSU-Next`, `BakaSU` and `FinaSU`.
+`kernelversion` is the base version from `make kernelversion`, such as `5.10.276`;
+full `kernelrelease`, custom labels and suffixes remain in the summary and build
+record. Only enabled features appear, in SUSFS / NoMount / DS order. GitHub's ZIP
+download uses this artifact name, for example `FinaSU-5.10.276-SUSFS-NoMount-DS.zip`.
+
+Exactly one artifact is uploaded per manager. `ak3` keeps the AnyKernel3 root
+layout; `kernel-image` contains Image, vmlinux, System.map and the build record.
+`both` uses one bundle with `AnyKernel3/` and `kernel-image/` directories to avoid
+same-name upload conflicts. Repack the contents of `AnyKernel3/` alone before
+flashing a combined bundle. Push builds use default features and this combined
+bundle. The workflow display name, run title, numbered jobs and Chinese input
+labels share the ShiYi identity; the workflow file path is unchanged.

@@ -1,4 +1,5 @@
-name: build-platform
+name: ShiYi · Kernel Forge
+run-name: "ShiYi · ${{ github.ref_name }} · ${{ github.event_name == 'workflow_dispatch' && '自选构建' || '默认构建' }} · #${{ github.run_number }}"
 
 on:
   push:
@@ -7,31 +8,31 @@ on:
   workflow_dispatch:
     inputs:
       kernelsu:
-        description: Build KernelSU
+        description: "① 管理器 · KernelSU"
         type: boolean
         default: false
       kernelsu_next:
-        description: Build KernelSU-Next
+        description: "① 管理器 · KernelSU-Next"
         type: boolean
         default: false
       bakasu:
-        description: Build BakaSU
+        description: "① 管理器 · BakaSU（实验版 RC3）"
         type: boolean
         default: false
       finasu:
-        description: Build FinaSU
+        description: "① 管理器 · FinaSU"
         type: boolean
         default: true
       susfs:
-        description: Enable SUSFS
+        description: "② 功能 · SUSFS"
         type: boolean
         default: true
       nomount:
-        description: Enable NoMount
+        description: "② 功能 · NoMount"
         type: boolean
         default: true
       droidspaces:
-        description: Enable Droidspaces
+        description: "② 功能 · Droidspaces 容器支持（DS）"
         type: boolean
         default: false
       build_time:
@@ -47,7 +48,7 @@ on:
         type: string
         default: ''
       artifact:
-        description: Select the build artifacts to upload
+        description: "③ 产物 · ak3 刷机包 / kernel-image 镜像与符号 / both 全部"
         type: choice
         default: ak3
         options:
@@ -78,16 +79,17 @@ env:
 
 jobs:
   prepare:
+    name: "01 · 规划构建"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
-      - name: Checkout workflow helpers
+      - name: "检出 · 工作流工具"
         uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Validate inputs and generate manager matrix
+      - name: "规划 · 校验输入与生成独立矩阵"
         id: matrix
         env:
           WORKFLOW_EVENT: ${{ github.event_name }}
@@ -95,7 +97,7 @@ jobs:
 
   build:
     needs: prepare
-    name: Build ${{ matrix.variant }}
+    name: "02 · ${{ matrix.variant }}"
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
@@ -111,23 +113,23 @@ jobs:
       DROIDSPACES: ${{ matrix.droidspaces }}
       AK3_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
     steps:
-      - name: Checkout selected kernel commit
+      - name: "源码 · 检出内核提交"
         uses: actions/checkout@v5
         with:
           path: kernel_src
           persist-credentials: false
 
-      - name: Check manager and feature compatibility
+      - name: "预检 · 管理器与功能组合"
         working-directory: kernel_src
         run: bash scripts/ci/prepare-manager.sh --check "$MANAGER" "$SUSFS" "$NOMOUNT"
 
-      - name: Free disk space
+      - name: "环境 · 释放磁盘空间"
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo apt-get clean
           df -h
 
-      - name: Install dependencies
+      - name: "环境 · 安装构建依赖"
         run: |
           sudo apt-get update
           sudo apt-get install -y git curl python3 build-essential bc bison flex libssl-dev libelf-dev ccache rsync
@@ -144,7 +146,7 @@ jobs:
           cp -a extracted/usr/lib/*/lib*.so.* lib/
           printf 'CLANG_RUNTIME_LIB=%s/lib\n' "$runtime_dir" >> "$GITHUB_ENV"
 
-      - name: Checkout Ace 2 vendor sources
+      - name: "源码 · 检出固定 Ace 2 vendor 输入"
         uses: actions/checkout@v5
         with:
           repository: OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8475
@@ -155,7 +157,7 @@ jobs:
             vendor/oplus/kernel/storage
           persist-credentials: false
 
-      - name: Assemble kernel build tree
+      - name: "源码 · 组装平台目录"
         run: |
           mkdir -p platform/kernel_platform
           test ! -e platform/kernel_platform/common
@@ -163,14 +165,14 @@ jobs:
           test -r platform/kernel_platform/common/kernel/oplus_cpu/sched/sched_tune/Makefile
           test -r platform/kernel_platform/common/drivers/soc/oplus/storage/Makefile
 
-      - name: Cache compiler outputs
+      - name: "缓存 · 恢复编译缓存"
         uses: actions/cache@v5
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ runner.os }}-${{ runner.arch }}-clang12-20230207-${{ github.sha }}
           restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-clang12-20230207-
 
-      - name: Install Clang 12
+      - name: "工具链 · Clang 12"
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/clang.tar.gz" \
             https://github.com/ZyCromerZ/Clang/releases/download/12.0.1-20230207-release/Clang-12.0.1-20230207.tar.gz
@@ -181,7 +183,7 @@ jobs:
           LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
             "$RUNNER_TEMP/clang/bin/ld.lld" --version
 
-      - name: Configure manager, features and kernel identity
+      - name: "配置 · 管理器、功能与内核标识"
         working-directory: platform/kernel_platform/common
         run: |
           export LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -190,7 +192,7 @@ jobs:
           bash scripts/ci/configure-droidspaces.sh "$DROIDSPACES"
           node scripts/ci/workflow-inputs.mjs configure
 
-      - name: Build ARM64 kernel Image
+      - name: "编译 · 校验配置并构建 ARM64 Image"
         working-directory: platform/kernel_platform/common
         run: |
           export LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -258,11 +260,11 @@ jobs:
           test -s vmlinux
           test -s System.map
 
-      - name: Upload kernel image and symbols
-        if: github.event_name == 'push' || inputs.artifact == 'kernel-image' || inputs.artifact == 'both'
+      - name: "上传 · 内核镜像与符号"
+        if: github.event_name == 'workflow_dispatch' && inputs.artifact == 'kernel-image'
         uses: actions/upload-artifact@v7
         with:
-          name: kernel-image-${{ matrix.variant }}
+          name: ${{ env.ARTIFACT_NAME }}
           path: |
             platform/kernel_platform/common/arch/arm64/boot/Image
             platform/kernel_platform/common/vmlinux
@@ -270,7 +272,7 @@ jobs:
             platform/kernel_platform/common/build-customization.json
           if-no-files-found: error
 
-      - name: Package AnyKernel3
+      - name: "打包 · AnyKernel3"
         if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
         run: |
           git init -q anykernel3
@@ -287,10 +289,20 @@ jobs:
             anykernel3/anykernel.sh
           bash -n anykernel3/anykernel.sh
 
-      - name: Upload AnyKernel3
+      - name: "归档 · 镜像与刷机包合集"
+        if: github.event_name == 'push' || inputs.artifact == 'both'
+        run: |
+          mkdir -p bundle/AnyKernel3 bundle/kernel-image
+          cp -a anykernel3/. bundle/AnyKernel3/
+          cp platform/kernel_platform/common/arch/arm64/boot/Image bundle/kernel-image/Image
+          cp platform/kernel_platform/common/vmlinux bundle/kernel-image/vmlinux
+          cp platform/kernel_platform/common/System.map bundle/kernel-image/System.map
+          cp platform/kernel_platform/common/build-customization.json bundle/build-customization.json
+
+      - name: "上传 · 命名构建产物"
         if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
-          name: AK3-kernel_common_5.10-${{ env.KERNEL_VERSION }}-${{ matrix.variant }}
-          path: anykernel3/
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ (github.event_name == 'push' || inputs.artifact == 'both') && 'bundle/' || 'anykernel3/' }}
           if-no-files-found: error
