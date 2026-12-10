@@ -751,9 +751,15 @@ int __init ksu_netisolate_init(void)
 
 void ksu_netisolate_exit(void)
 {
+    unsigned long flags;
+
     mutex_lock(&ni_lifecycle_lock);
     WRITE_ONCE(ni_stopping, true);
-    ni_publish_locked(&(struct ksu_netisolate_policies){});
+    /* Disable policy lookup without a full policies object on the kernel stack. */
+    spin_lock_irqsave(&ni_state_lock, flags);
+    ni_state.count = 0;
+    ni_state.enabled = 0;
+    spin_unlock_irqrestore(&ni_state_lock, flags);
     {
         int ret = ni_uninstall_hooks_locked();
 
