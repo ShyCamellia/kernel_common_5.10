@@ -3,7 +3,7 @@ name: build-platform
 on:
   push:
     branches:
-      - exp/ace2v-balanced
+      - EXP/Ace2V
   workflow_dispatch:
     inputs:
       artifact:
