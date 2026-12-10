@@ -1,6 +1,9 @@
 name: build-platform
 
 on:
+  push:
+    branches:
+      - exp/ace2v-balanced
   workflow_dispatch:
     inputs:
       artifact:
@@ -106,7 +109,7 @@ jobs:
           printf 'KERNEL_VERSION=%s\n' "$(make -s kernelversion)" >> "$GITHUB_ENV"
 
       - name: Upload kernel image and symbols
-        if: inputs.artifact == 'kernel-image' || inputs.artifact == 'both'
+        if: github.event_name == 'push' || inputs.artifact == 'kernel-image' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
           name: kernel-image
@@ -117,7 +120,7 @@ jobs:
           if-no-files-found: error
 
       - name: Package AnyKernel3
-        if: inputs.artifact == 'ak3' || inputs.artifact == 'both'
+        if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
         run: |
           git init -q anykernel3
           git -C anykernel3 fetch --depth=1 https://github.com/osm0sis/AnyKernel3.git "$AK3_COMMIT"
@@ -133,7 +136,7 @@ jobs:
           bash -n anykernel3/anykernel.sh
 
       - name: Upload AnyKernel3
-        if: inputs.artifact == 'ak3' || inputs.artifact == 'both'
+        if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
           name: AK3-kernel_common_5.10-${{ env.KERNEL_VERSION }}
