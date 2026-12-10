@@ -128,7 +128,8 @@ static void apply_global_locked(const struct ksu_uts_view_config *tmpl)
 
 static void restore_global_locked(void)
 {
-    struct ksu_uts_view_config empty = {
+    /* Keep the restore template off the stack, including when inlined. */
+    static const struct ksu_uts_view_config empty = {
         .mode = KSU_UTS_MODE_GLOBAL,
     };
 

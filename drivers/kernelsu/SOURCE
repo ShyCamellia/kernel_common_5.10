@@ -20,3 +20,5 @@ at the common return label after free_bprm, so preinit swaps are rolled back on
 all early failures; failed vfs_fstat does not access the uninitialized size.
 Netisolate teardown clears count/enabled under ni_state_lock without constructing
 an empty 2064-byte policies object on the kernel stack (Clang 12 frame limit fix).
+UTS view restore uses an immutable static empty configuration to avoid combining
+its 972-byte temporary with the setter's snapshot when restore is inlined.
