@@ -42,7 +42,7 @@
 #include "objsec.h"
 #include "conditional.h"
 
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 extern struct page *fake_status;
 extern struct static_key_false fake_status_initialize_key;
 extern bool ksu_selinux_hide_running __read_mostly;
@@ -55,7 +55,7 @@ extern void susfs_security_compute_av_user(struct selinux_state *state,
 			      u32 tsid,
 			      u16 tclass,
 			      struct av_decision *avd);
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 
 enum sel_inos {
 	SEL_ROOT_INO = 2,
@@ -239,7 +239,7 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
 	struct selinux_fs_info *fsi = file_inode(filp)->i_sb->s_fs_info;
 	struct page    *status = selinux_kernel_status_page(fsi->state);
 
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 	if (likely(current_uid().val >= 10000 && ksu_selinux_hide_running)) {
 		void *data = fake_status;
 		if (data) {
@@ -247,19 +247,19 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
 			return 0;
 		}
 	}
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 
 	if (!status)
 		return -ENOMEM;
 
 	filp->private_data = status;
 
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 	if (static_branch_unlikely(&fake_status_initialize_key)) {
 		if (!fake_status)
 			initialize_fake_status();
 	}
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 	return 0;
 }
 
@@ -741,7 +741,7 @@ out:
 	return length;
 }
 
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 extern int susfs_security_context_to_sid(struct selinux_state *state,
 			    const char *scontext, u32 scontext_len, u32 *sid,
 			    gfp_t gfp);
@@ -786,7 +786,7 @@ static ssize_t handle_sel_write_context(struct file *file, char *buf, size_t siz
 		return susfs_sel_write_context(file, buf, size);
 	return sel_write_context(file, buf, size);
 }
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 
 static ssize_t sel_read_checkreqprot(struct file *filp, char __user *buf,
 				     size_t count, loff_t *ppos)
@@ -933,29 +933,29 @@ static const struct file_operations sel_transition_ops = {
  * Remaining nodes use transaction based IO methods like nfsd/nfsctl.c
  */
 static ssize_t sel_write_access(struct file *file, char *buf, size_t size);
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 static ssize_t handle_sel_write_access(struct file *file, char *buf, size_t size);
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 static ssize_t sel_write_create(struct file *file, char *buf, size_t size);
 static ssize_t sel_write_relabel(struct file *file, char *buf, size_t size);
 static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
 static ssize_t sel_write_member(struct file *file, char *buf, size_t size);
 
 static ssize_t (*const write_op[])(struct file *, char *, size_t) = {
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 	[SEL_ACCESS] = handle_sel_write_access,
 #else
 	[SEL_ACCESS] = sel_write_access,
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 	[SEL_CREATE] = sel_write_create,
 	[SEL_RELABEL] = sel_write_relabel,
 	[SEL_USER] = sel_write_user,
 	[SEL_MEMBER] = sel_write_member,
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 	[SEL_CONTEXT] = handle_sel_write_context,
 #else
 	[SEL_CONTEXT] = sel_write_context,
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 };
 
 static ssize_t selinux_transaction_write(struct file *file, const char __user *buf, size_t size, loff_t *pos)
@@ -1043,7 +1043,7 @@ out:
 	return length;
 }
 
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 static ssize_t susfs_sel_write_access(struct file *file, char *buf, size_t size)
 {
 	struct selinux_fs_info *fsi = file_inode(file)->i_sb->s_fs_info;
@@ -1101,7 +1101,7 @@ static ssize_t handle_sel_write_access(struct file *file, char *buf, size_t size
 		return susfs_sel_write_access(file, buf, size);
 	return sel_write_access(file, buf, size);
 }
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 
 static ssize_t sel_write_create(struct file *file, char *buf, size_t size)
 {

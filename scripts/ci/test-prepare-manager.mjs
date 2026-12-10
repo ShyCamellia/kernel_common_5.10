@@ -31,7 +31,7 @@ if(args[0]==='clone') {
 } else if(args.includes('rev-parse')) {
  console.log(args.includes('--is-shallow-repository') ? 'false' : (process.env.MOCK_BAD_SHA ? 'bad' : process.env.MOCK_SHA));
 } else if(args.includes('rev-list')) console.log('4471');
-else if(!args.includes('checkout')) process.exit(2);
+else if(!args.includes('checkout') && !args.includes('apply')) process.exit(2);
 `, { mode: 0o755 });
 let sequence = 0;
 function fixture() {
@@ -43,6 +43,13 @@ function fixture() {
   fs.writeFileSync(path.join(root, 'scripts/config'), fs.readFileSync(path.join(source, 'scripts/config'), 'utf8').replace(/^#![^\n]*/, `#!${bashPath}`));
   fs.chmodSync(path.join(root, 'scripts/config'), 0o755);
   fs.copyFileSync(path.join(source, 'scripts/ci/prepare-manager.sh'), path.join(root, 'scripts/ci/prepare-manager.sh'));
+  // Adapter behavior is tested separately against the real pinned sources.
+  // These fixture adapters expose the configuration contract without network or
+  // patch-file dependencies; only the routing logic is under test here.
+  for (const id of Object.keys(pins)) {
+    const dir = path.join(root, 'scripts/ci/susfs', id); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'apply.sh'), `#!${bashPath}\nset -eu\nprintf '%s\\n' 'config KSU_SUSFS_NATIVE' 'config KSU_SUSFS_BAKASU' >> "$1/kernel/Kconfig"\nprintf '%s\\n' "$1|$2" > "$2/adapter-invoked"\n`);
+  }
   fs.copyFileSync(path.join(source, 'drivers/kernelsu/Kconfig'), path.join(root, 'drivers/kernelsu/Kconfig'));
   fs.writeFileSync(path.join(root, 'drivers/kernelsu/Kbuild'), '# vendor sentinel\n');
   fs.writeFileSync(path.join(root, '.config'), 'CONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_KSU_SUSFS_FUTURE=y\nCONFIG_KSU_HOOK_SUSFS_INLINE=y\nCONFIG_KSU_DYNAMIC_MANAGER=y\nCONFIG_NOMOUNT=y\n');
@@ -80,9 +87,15 @@ for (const manager of Object.keys(pins)) for (const nomount of ['true', 'false']
   assert.match(env, new RegExp(pins[manager]));
   rejected(run(root, manager, 'false', nomount), /fresh checkout required/);
 }
-for (const manager of Object.keys(pins)) {
-  const root = fixture(); rejected(run(root, manager, 'true', 'true'), /E_SUSFS_CONTRACT/);
-  assert.equal(fs.readFileSync(path.join(root, 'drivers/kernelsu/Kbuild'), 'utf8'), '# vendor sentinel\n');
+for (const manager of Object.keys(pins)) for (const nomount of ['true', 'false']) {
+  const root = fixture(); ok(run(root, manager, 'true', nomount));
+  const config = fs.readFileSync(path.join(root, '.config'), 'utf8');
+  assert.match(config, /^CONFIG_KSU_SUSFS=y$/m);
+  assert.match(config, /^# CONFIG_KSU_HOOK_SUSFS_INLINE is not set$/m);
+  assert.match(config, manager === 'bakasu' ? /^CONFIG_KSU_SUSFS_BAKASU=y$/m : /^CONFIG_KSU_SUSFS_NATIVE=y$/m);
+  assert.match(config, manager === 'bakasu' ? /^# CONFIG_KSU_SUSFS_NATIVE is not set$/m : /^# CONFIG_KSU_TRACEPOINT_HOOK is not set$/m);
+  assert.ok(fs.readFileSync(path.join(root, 'adapter-invoked'), 'utf8').endsWith(`|${root}\n`));
+  assert.match(config, nomount === 'true' ? /^CONFIG_NOMOUNT=y$/m : /^# CONFIG_NOMOUNT is not set$/m);
 }
 rejected(run(fixture(), 'finasu', 'false', 'false', { CI: 'false' }), /CI=true is required/);
 rejected(run(fixture(), 'finasu', 'yes', 'false'), /SUSFS must be/);
@@ -102,9 +115,14 @@ for (const manager of ['finasu', ...Object.keys(pins)]) {
   });
   ok(check);
 }
-const unsupported = spawnSync('bash', [path.join(source, 'scripts/ci/prepare-manager.sh'), '--check', 'bakasu', 'true', 'false'], {
-  cwd: temp, encoding: 'utf8', env: { ...process.env, CI: 'false' },
-});
-rejected(unsupported, /E_SUSFS_CONTRACT/);
-console.log('prepare-manager: 10 allowed combinations, 3 SUSFS refusals, check-only and pin/env/path/config safety fixtures passed');
+for (const manager of Object.keys(pins)) {
+  ok(spawnSync('bash', [path.join(source, 'scripts/ci/prepare-manager.sh'), '--check', manager, 'true', 'false'], {
+    cwd: temp, encoding: 'utf8', env: { ...process.env, CI: 'false' },
+  }));
+}
+const missingAdapter = fixture();
+const adapter = path.join(missingAdapter, 'scripts/ci/susfs/kernelsu/apply.sh');
+assert.equal(fs.realpathSync(adapter), adapter); fs.unlinkSync(adapter);
+rejected(run(missingAdapter, 'kernelsu', 'true', 'false'), /adapter missing/);
+console.log('prepare-manager: FinaSU plus all manager/SUSFS/NoMount adapter routes, check-only, pin/env/path/config safety fixtures passed');
 console.log(`Isolated fixtures retained at ${temp}`);

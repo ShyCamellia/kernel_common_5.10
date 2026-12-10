@@ -113,7 +113,7 @@ extern int susfs_security_context_to_sid(struct selinux_state *state,
 extern int susfs_security_context_to_sid_force(struct selinux_state *state,
 				  const char *scontext, u32 scontext_len,
 				  u32 *sid);
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 
 /* SECMARK reference count */
 static atomic_t selinux_secmark_refcount = ATOMIC_INIT(0);
@@ -3490,7 +3490,7 @@ static void handle_selinux_inode_post_setxattr(struct dentry *dentry, const char
 		return susfs_selinux_inode_post_setxattr(dentry, name, value, size, flags);
 	return selinux_inode_post_setxattr(dentry, name, value, size, flags);
 }
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 
 static int selinux_inode_getxattr(struct dentry *dentry, const char *name)
 {
@@ -6760,7 +6760,7 @@ abort_change:
 	return error;
 }
 
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 static int susfs_selinux_setprocattr(const char *name, void *value, size_t size)
 {
 	struct task_security_struct *tsec;
@@ -6913,7 +6913,7 @@ static int handle_selinux_setprocattr(const char *name, void *value, size_t size
 		return susfs_selinux_setprocattr(name, value, size);
 	return selinux_setprocattr(name, value, size);
 }
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 
 static int selinux_ismaclabel(const char *name)
 {
@@ -7429,7 +7429,7 @@ static struct security_hook_list selinux_hooks[] __lsm_ro_after_init = {
 #else
 	LSM_HOOK_INIT(inode_setxattr, selinux_inode_setxattr),
 	LSM_HOOK_INIT(inode_post_setxattr, selinux_inode_post_setxattr),
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 	LSM_HOOK_INIT(inode_getxattr, selinux_inode_getxattr),
 	LSM_HOOK_INIT(inode_listxattr, selinux_inode_listxattr),
 	LSM_HOOK_INIT(inode_removexattr, selinux_inode_removexattr),
@@ -7501,11 +7501,11 @@ static struct security_hook_list selinux_hooks[] __lsm_ro_after_init = {
 	LSM_HOOK_INIT(d_instantiate, selinux_d_instantiate),
 
 	LSM_HOOK_INIT(getprocattr, selinux_getprocattr),
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 	LSM_HOOK_INIT(setprocattr, handle_selinux_setprocattr),
 #else
 	LSM_HOOK_INIT(setprocattr, selinux_setprocattr),
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 	LSM_HOOK_INIT(ismaclabel, selinux_ismaclabel),
 	LSM_HOOK_INIT(secctx_to_secid, selinux_secctx_to_secid),
 	LSM_HOOK_INIT(release_secctx, selinux_release_secctx),

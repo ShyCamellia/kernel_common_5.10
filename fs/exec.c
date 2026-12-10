@@ -64,7 +64,7 @@
 #include <linux/compat.h>
 #include <linux/vmalloc.h>
 #include <linux/io_uring.h>
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 #include <linux/susfs_def.h>
 #endif
 
@@ -1892,7 +1892,7 @@ out_files:
 	return retval;
 }
 
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 extern struct static_key_true ksu_su_compat_enabled;
 extern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;
 extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv,
@@ -1907,7 +1907,7 @@ extern int ksu_preinit_handle_post_execveat(int *fd, struct filename **filename_
 				void *argv_user, void *envp_user,
 				int *flags, int *retval, int *preinit_fd);
 #endif // #ifndef KSU_NO_PREINIT
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 
 static int do_execveat_common(int fd, struct filename *filename,
 			      struct user_arg_ptr argv,
@@ -1916,18 +1916,18 @@ static int do_execveat_common(int fd, struct filename *filename,
 {
 	struct linux_binprm *bprm;
 	int retval;
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 	bool is_su_session = false;
 #ifndef KSU_NO_PREINIT
 	bool is_ksu_preinit_session = false;
 	int preinit_fd = 0;
 #endif // #ifndef KSU_NO_PREINIT
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 
 	if (IS_ERR(filename))
 		return PTR_ERR(filename);
 
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 	if (likely(susfs_is_current_proc_no_su()))
 		goto orig_flow;
 
@@ -2022,7 +2022,7 @@ out_free:
 	free_bprm(bprm);
 
 out_ret:
-#ifdef CONFIG_KSU_SUSFS
+#if defined(CONFIG_KSU_SUSFS) && !defined(CONFIG_KSU_SUSFS_NATIVE)
 	if (unlikely(is_su_session)) {
 		(void)ksu_handle_post_execveat_sucompat(&fd, &filename, &argv, &envp, &flags, &retval);
 	}
@@ -2035,7 +2035,7 @@ out_ret:
 		}
 	}
 #endif // #ifndef KSU_NO_PREINIT
-#endif // #ifdef CONFIG_KSU_SUSFS
+#endif
 	putname(filename);
 	return retval;
 }

@@ -67,7 +67,29 @@ tree and do not change the Linux CI scripts.
 The actual compression sources passed 4,134 native ARM64 checks and 3,328,199
 LZ4 contract checks using the existing kernel decoder. Inline entrypoint checks,
 all 17 current SUSFS command dispatch checks, and kallsyms filter compilation/
-smoke checks passed. These checks do not prove a linked, bootable kernel.
+smoke checks passed. Real ARM64 object builds now also pass for the FinaSU
+driver (including its preinit runner/blob), SUSFS provider, NoMount, the exec/open/
+stat/read/reboot/setuid/input hook objects and five SELinux objects. The build uses
+native Clang 21, the real generated kernel headers and target API, with external
+host-only bionic compatibility fixes. No target API stubs or warning suppressions
+were added for these checks. This does not prove Clang 12 CI equivalence, a fully
+linked Image/vmlinux, or a bootable kernel.
+
+The workflow also carries independent SUSFS adapters for KernelSU, KernelSU-Next
+and BakaSU; their source and validation details live under `scripts/ci/susfs/`.
+KernelSU/Next retain their native syscall backend with a separate SUSFS feature
+layer, while BakaSU retains its own Inline ABI. Manager APK identities and signing
+defaults are not replaced with FinaSU's. FinaSU-only memfd preinit scripts are not
+advertised as features of the other managers.
+
+KernelSU, KernelSU-Next and BakaSU SUSFS variants have each passed real ARM64
+object builds in independent source/output trees: the SU driver archive, SUSFS
+provider, exec/open/stat/read/reboot/setuid/input hooks and the five modified
+SELinux compilation units. All use real Kconfig dependency resolution and target
+headers. The BakaSU build uses its fixed full upstream checkout and reports
+version 35171 / v4.2.0-rc3 with local adapter changes. Native Android host tool
+compatibility is handled outside the source tree. These results cover Clang 21
+object compilation, not complete Clang 12 CI linking or runtime verification.
 
 Before flashing/releasing, require a complete target Image/vmlinux build, then
 verify Manager detection, root grant, SELinux state, preinit, NoMount injection

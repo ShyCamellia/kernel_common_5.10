@@ -1,0 +1,246 @@
+diff --git a/kernel/Kconfig b/kernel/Kconfig
+index 0174d2d..640601e 100644
+--- a/kernel/Kconfig
++++ b/kernel/Kconfig
+@@ -15,6 +15,13 @@ config KSU_DEBUG
+ 	  help
+ 		Enable KernelSU debug mode.
+ 
++config KSU_SUSFS_BAKASU
++    bool
++    default y if KSU_SUSFS
++    depends on KSU=y
++    help
++      Pinned BakaSU RC3 / SUSFS 2.4 Inline ABI marker, not a hook backend.
++
+ config KSU_TOOLKIT_SUPPORT
+       bool "KernelSU toolkit support"
+       depends on KSU
+@@ -160,6 +167,11 @@ endmenu
+ menu "KernelSU - SUSFS"
+     depends on KSU_SUSFS
+ 
++config KSU_SUSFS_PRIORITY_UID_FILTER
++    bool "SUSFS priority UID filter"
++    depends on KSU_SUSFS
++    default y
++
+ comment "------------------------WARNING-------------------------------"
+ comment "ReSukiSU will check EVERY hooks in kernel compile process"
+ comment "If anything mismatch with simonpunk's patch, Kernel compile maybe FAILED!"
+diff --git a/kernel/feature/sucompat.c b/kernel/feature/sucompat.c
+index aa4a13e..0891129 100644
+--- a/kernel/feature/sucompat.c
++++ b/kernel/feature/sucompat.c
+@@ -363,12 +363,13 @@ static inline int do_ksu_handle_execveat_sucompat(int *fd, const char *filename,
+     if (!is_allowed)
+         return -EINVAL;
+ 
+-    if (likely(memcmp(filename, su_path, sizeof(su_path))))
++    if (likely(strcmp(filename, su_path)))
+         return -EINVAL;
+ 
+     pr_info("do_execveat_common su found\n");
+ 
+-    escape_with_root_profile();
++    if (escape_with_root_profile())
++        return -EPERM;
+ 
+     pending_sucompat = ksu_sulog_capture_sucompat_manual(filename, *argv, GFP_KERNEL);
+ 
+@@ -395,6 +396,10 @@ int ksu_handle_post_execve(int *fd, const char *filename, void *argv, void *envp
+     if (likely(!test_thread_flag(TIF_PROC_IN_KSU_EXECVE))) {
+         return -EINVAL;
+     }
++    clear_thread_flag(TIF_PROC_IN_KSU_EXECVE);
++    /* Failed exec must not publish a session FD to the old userspace image. */
++    if (retval && *retval < 0)
++        return 0;
+ #ifndef KSU_COMPAT_HAS_SUSFS_INSTALL_SU_FD_DIRECT_CALL
+     ksu_install_su_fd();
+ #endif
+@@ -438,7 +443,7 @@ int ksu_handle_execve(int *fd, const char *filename, void *argv, void *envp, int
+     struct ksu_sulog_pending_event *pending_root_execve = NULL;
+ 
+ #ifndef CONFIG_KSU_TRACEPOINT_HOOK
+-    if (ksu_is_current_proc_unprivillege()) {
++    if (ksu_is_current_proc_unprivillege() && !is_init(current_cred())) {
+         return -EINVAL;
+     }
+ #endif
+diff --git a/kernel/manager/throne_tracker.c b/kernel/manager/throne_tracker.c
+index d487fc8..0cab495 100644
+--- a/kernel/manager/throne_tracker.c
++++ b/kernel/manager/throne_tracker.c
+@@ -11,6 +11,9 @@
+ #include <linux/stat.h>
+ #include <linux/namei.h>
+ #include <linux/kernel.h> // for container_of in UL
++#ifdef CONFIG_KSU_SUSFS
++#include <linux/susfs.h>
++#endif
+ 
+ #include "policy/allowlist.h"
+ #include "manager/apk_sign.h"
+@@ -360,6 +363,12 @@ out:
+         kfree(np);
+     }
+     revert_creds(old_cred);
++#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
++    susfs_parse_priority_app_strings();
++#endif
++#ifdef CONFIG_KSU_SUSFS_SUS_PATH
++    susfs_parse_sus_path_app_strings();
++#endif
+ }
+ 
+ void track_throne(unsigned int flags)
+diff --git a/kernel/selinux/rules.c b/kernel/selinux/rules.c
+index 4544b3d..43c8d50 100644
+--- a/kernel/selinux/rules.c
++++ b/kernel/selinux/rules.c
+@@ -302,6 +302,10 @@ void apply_kernelsu_rules()
+     ksu_allow(db, "hwservicemanager", KERNEL_SU_DOMAIN, "file", "open");
+     ksu_allow(db, "hwservicemanager", KERNEL_SU_DOMAIN, "process", "getattr");
+ 
++#ifdef CONFIG_KSU_SUSFS
++    ksu_allow(db, "zygote", "labeledfs", "filesystem", "unmount");
++#endif
++
+     // Allow all binder transactions
+     ksu_allow(db, "domain", KERNEL_SU_DOMAIN, "binder", ALL);
+ 
+@@ -315,6 +319,9 @@ void apply_kernelsu_rules()
+     ksu_destroy_sepolicy(old_pol);
+ 
+     reset_avc_cache();
++#ifdef CONFIG_KSU_SUSFS
++    cache_sid();
++#endif
+ out_unlock:
+     mutex_unlock(&selinux_state.policy_mutex);
+ #else
+@@ -720,6 +727,9 @@ int handle_sepolicy(void __user *user_data, u64 data_len)
+     ksu_destroy_sepolicy(old_pol);
+ 
+     reset_avc_cache();
++#ifdef CONFIG_KSU_SUSFS
++    cache_sid();
++#endif
+     ret = success_cmd_count;
+     goto out_unlock;
+ 
+diff --git a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
+index bf9ba1f..ef24d47 100644
+--- a/kernel/selinux/selinux.c
++++ b/kernel/selinux/selinux.c
+@@ -303,6 +303,27 @@ bool susfs_is_current_init_domain(void)
+ {
+     return is_init(current_cred());
+ }
++
++bool susfs_is_current_zygote_next_domain(void)
++{
++    return is_zygote_next(current_cred());
++}
++
++bool susfs_is_current_priv_app_domain(void)
++{
++    return current_sid() == susfs_priv_app_sid;
++}
++
++bool susfs_is_sid_equal(const struct cred *cred, u32 sid)
++{
++    const struct task_security_struct *tsec = selinux_cred(cred);
++    return tsec && tsec->sid == sid;
++}
++
++void susfs_set_batch_sid(void)
++{
++    cache_sid();
++}
+ #endif // #ifdef CONFIG_KSU_SUSFS
+ 
+ void escape_to_root_for_adb_root(void)
+diff --git a/kernel/selinux/sepolicy.c b/kernel/selinux/sepolicy.c
+index 2655f54..21bd8d6 100644
+--- a/kernel/selinux/sepolicy.c
++++ b/kernel/selinux/sepolicy.c
+@@ -1,3 +1,9 @@
++#ifdef CONFIG_KSU_SUSFS
++#include <linux/cred.h>
++#include <linux/susfs.h>
++extern int susfs_add_sus_type(const char *secctx, u32 type_value);
++extern int susfs_add_sus_avd_allowed_by_type(u32 s_type, u32 t_type, u32 c_type, u32 orig_avd_allowed);
++#endif
+ #include <linux/gfp.h>
+ #include <linux/printk.h>
+ #include <linux/slab.h>
+@@ -337,6 +343,10 @@ static bool add_rule_raw(struct policydb *db, struct type_datum *src, struct typ
+                 return false;
+         }
+ 
++#ifdef CONFIG_KSU_SUSFS
++        if (effect == AVTAB_ALLOWED)
++            susfs_add_sus_avd_allowed_by_type(src->value, tgt->value, cls->value, node->datum.u.data);
++#endif
+         if (invert) {
+             if (perm)
+                 node->datum.u.data &= ~(1U << (perm->value - 1));
+@@ -759,6 +769,9 @@ static bool add_type(struct policydb *db, const char *type_name, bool attr)
+ 
+     db->sym_val_to_name[SYM_TYPES] = new_val_to_name_types;
+     db->sym_val_to_name[SYM_TYPES][value - 1] = key;
++#ifdef CONFIG_KSU_SUSFS
++    susfs_add_sus_type(type_name, type->value);
++#endif
+ 
+     int i;
+     for (i = 0; i < db->p_roles.nprim; ++i) {
+@@ -809,6 +822,9 @@ static bool add_type(struct policydb *db, const char *type_name, bool attr)
+ 
+     db->sym_val_to_name[SYM_TYPES] = new_val_to_name_types;
+     db->sym_val_to_name[SYM_TYPES][value - 1] = key;
++#ifdef CONFIG_KSU_SUSFS
++    susfs_add_sus_type(type_name, type->value);
++#endif
+ 
+     int i;
+     for (i = 0; i < db->p_roles.nprim; ++i) {
+diff --git a/kernel/supercall/dispatch.c b/kernel/supercall/dispatch.c
+index 1edc064..56155fc 100644
+--- a/kernel/supercall/dispatch.c
++++ b/kernel/supercall/dispatch.c
+@@ -1000,6 +1000,10 @@ int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg)
+         susfs_add_sus_path(arg);
+         return 0;
+     }
++    case CMD_SUSFS_SET_SUS_PATH_UID_FILTER: {
++        susfs_set_sus_path_uid_filter(arg);
++        return 0;
++    }
+     case CMD_SUSFS_ADD_SUS_PATH_LOOP: {
+         susfs_add_sus_path_loop(arg);
+         return 0;
+@@ -1055,6 +1059,12 @@ int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg)
+         return 0;
+     }
+ #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
++#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
++    case CMD_SUSFS_SET_PRIORITY_UID_FILTER: {
++        susfs_set_priority_uid_filter(arg);
++        return 0;
++    }
++#endif
+     case CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING: {
+         susfs_set_avc_log_spoofing(arg);
+         return 0;
+@@ -1072,7 +1082,7 @@ int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg)
+         return 0;
+     }
+     }
+-    return 0;
++    return -EINVAL;
+ }
+ #endif
+ 

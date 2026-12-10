@@ -303,7 +303,12 @@ EXPORT_SYMBOL_GPL(kernel_power_off);
 DEFINE_MUTEX(system_transition_mutex);
 
 #ifdef CONFIG_KSU_SUSFS
+#ifdef CONFIG_KSU_SUSFS_NATIVE
+/* SUSFS commands may sleep and must run in syscall, not kprobe, context. */
+extern int ksu_susfs_handle_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);
+#else
 extern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);
+#endif
 #endif
 /*
  * Reboot system call: for obvious reasons only root may call it,
@@ -321,7 +326,11 @@ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
 	int ret = 0;
 
 #ifdef CONFIG_KSU_SUSFS
+#ifdef CONFIG_KSU_SUSFS_NATIVE
+	ret = ksu_susfs_handle_reboot(magic1, magic2, cmd, &arg);
+#else
 	ret = ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
+#endif
 	if (ret) {
 		goto orig_flow;
 	}

@@ -12,7 +12,12 @@ manager=$1 susfs=$2 nomount=$3
 case "$manager" in kernelsu|kernelsu-next|bakasu|finasu) ;; *) fail "unknown manager: $manager" ;; esac
 [[ $susfs == true || $susfs == false ]] || fail 'SUSFS must be true or false'
 [[ $nomount == true || $nomount == false ]] || fail 'NOMOUNT must be true or false'
-[[ $manager == finasu || $susfs == false ]] || fail 'E_SUSFS_CONTRACT: this upstream manager has no matching SUSFS 2.4 Inline contract; select finasu or SUSFS=false'
+# Enable a new manager/SUSFS contract only after its pinned patch set and
+# source/config checker have been installed and reviewed.
+if [[ $susfs == true && $manager != finasu ]]; then
+    helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+    [[ -f "$helper_dir/susfs/$manager/apply.sh" ]] || fail "E_SUSFS_CONTRACT: reviewed SUSFS adapter missing for $manager"
+fi
 if [[ $check_only == true ]]; then
     printf 'prepare-manager: supported selection %s SUSFS=%s NOMOUNT=%s\n' "$manager" "$susfs" "$nomount"
     exit 0
@@ -66,6 +71,11 @@ if [[ $manager != finasu ]]; then
     version_offset=30000
     [[ $manager != bakasu ]] || version_offset=30700
     printf 'prepare-manager: %s %s (%s), KSU_VERSION=%s\n' "$manager" "$tag" "$revision" "$((version_offset + count))"
+    if [[ $susfs == true ]]; then
+        # Apply only the reviewed patch for this exact upstream commit. The
+        # adapter validates its patch digest before changing the isolated clone.
+        bash "$root/scripts/ci/susfs/$manager/apply.sh" "$upstream" "$root"
+    fi
     # Validate the exact deletion target again immediately before deleting it.
     [[ $target == "$root/drivers/kernelsu" && ! -L $target && $(realpath "$target") == "$root/drivers/kernelsu" ]] || fail 'refusing ambiguous replacement path'
     rm -rf -- "$target"
@@ -93,7 +103,15 @@ else
     cfg --disable KSU_DYNAMIC_MANAGER --disable KSU_DISABLE_MANAGER --disable KSU_DISABLE_POLICY \
         --disable KSU_MANUAL_HOOK --disable KSU_MANUAL_SU --disable KPM
     cfg --disable KSU_TRACEPOINT_HOOK
-    if [[ $manager == bakasu ]]; then
+    if [[ $susfs == true ]]; then
+        cfg --enable KSU_SUSFS --enable KALLSYMS_ALL
+        while IFS= read -r symbol; do cfg --enable "$symbol"; done < <(awk '/^config KSU_SUSFS_/ {print $2}' "$target/Kconfig")
+        if [[ $manager == bakasu ]]; then
+            cfg --enable KSU_SUSFS_BAKASU --disable KSU_SUSFS_NATIVE
+        else
+            cfg --enable KSU_SUSFS_NATIVE
+        fi
+    elif [[ $manager == bakasu ]]; then
         cfg --enable KSU_TRACEPOINT_HOOK --enable KALLSYMS_ALL
     fi
 fi

@@ -210,17 +210,33 @@ jobs:
           make "${build_args[@]}" headers_install INSTALL_HDR_PATH="$PWD/usr"
           grep -qx 'CONFIG_KSU=y' .config
           if [[ "$MANAGER" == bakasu ]]; then
-            for option in KALLSYMS KALLSYMS_ALL KSU_TRACEPOINT_HOOK; do
+            for option in KALLSYMS KALLSYMS_ALL; do
               grep -qx "CONFIG_${option}=y" .config || { echo "Missing CONFIG_${option}=y"; exit 1; }
             done
+            if [[ "$SUSFS" == false ]]; then
+              grep -qx 'CONFIG_KSU_TRACEPOINT_HOOK=y' .config
+            fi
             if grep -qx 'CONFIG_KSU_MANUAL_HOOK=y' .config; then
-              echo 'BakaSU RC3 requires the selected native Tracepoint backend'; exit 1
+              echo 'BakaSU RC3 must use its selected Tracepoint or SUSFS backend'; exit 1
             fi
           fi
           if [[ "$DROIDSPACES" == true ]]; then
             for option in SYSVIPC POSIX_MQUEUE IPC_NS PID_NS DEVTMPFS NETFILTER_XT_MATCH_ADDRTYPE; do
               grep -qx "CONFIG_${option}=y" .config || { echo "Missing Droidspaces CONFIG_${option}=y"; exit 1; }
             done
+          fi
+          if [[ "$SUSFS" == true ]]; then
+            if [[ "$MANAGER" == bakasu ]]; then
+              grep -qx 'CONFIG_KSU_SUSFS_BAKASU=y' .config
+              if grep -qx 'CONFIG_KSU_SUSFS_NATIVE=y' .config; then echo 'BakaSU Inline conflicts with native layer'; exit 1; fi
+              if grep -qx 'CONFIG_KSU_TRACEPOINT_HOOK=y' .config; then echo 'BakaSU Inline conflicts with Tracepoint'; exit 1; fi
+              if grep -qx 'CONFIG_KSU_MANUAL_HOOK=y' .config; then echo 'BakaSU Inline conflicts with manual hooks'; exit 1; fi
+            elif [[ "$MANAGER" == kernelsu || "$MANAGER" == kernelsu-next ]]; then
+              grep -qx 'CONFIG_KSU_SUSFS_NATIVE=y' .config
+              if grep -qx 'CONFIG_KSU_HOOK_SUSFS_INLINE=y' .config || grep -qx 'CONFIG_KSU_TRACEPOINT_HOOK=y' .config || grep -qx 'CONFIG_KSU_MANUAL_HOOK=y' .config; then
+                echo 'Native SUSFS variant has conflicting manager backend'; exit 1
+              fi
+            fi
           fi
           for entry in "KSU_SUSFS:$SUSFS" "NOMOUNT:$NOMOUNT"; do
             option="${entry%%:*}"
@@ -231,14 +247,10 @@ jobs:
               echo "CONFIG_${option} must be disabled"; exit 1
             fi
           done
-          if [[ "$SUSFS" == true ]]; then
-            for option in KSU_HOOK_SUSFS_INLINE KSU_SUSFS_PRIORITY_UID_FILTER; do
-              grep -qx "CONFIG_${option}=y" .config || { echo "Missing CONFIG_${option}=y"; exit 1; }
-            done
-            if grep -qx 'CONFIG_KSU_HOOK_TRACEPOINT=y' .config; then
-              echo 'SUSFS Inline cannot be combined with the Tracepoint backend'
-              exit 1
-            fi
+          # Verify each manager's own backend and all current SUSFS commands.
+          # This source/config contract check supplements the compiler and linker.
+          node scripts/ci/check-susfs-contract.mjs --manager "$MANAGER" --root "$PWD" --config .config
+          if [[ "$SUSFS" == true && "$MANAGER" == finasu ]]; then
             bash drivers/kernelsu/tools/check_susfs_inline.sh "$PWD"
           fi
           make "${build_args[@]}" -j"$(nproc)" Image
