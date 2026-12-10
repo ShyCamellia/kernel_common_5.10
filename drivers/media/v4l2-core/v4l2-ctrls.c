@@ -4500,6 +4500,18 @@ void v4l2_ctrl_request_complete(struct media_request *req,
 		return;
 
 	/*
+	 * Legacy callers may pass an inactive handler when they have no
+	 * controls. Do not clone it: its lists and lock may be uninitialized.
+	 * A successfully initialized handler has buckets even with no controls.
+	 */
+	if (!main_hdl->buckets || !main_hdl->lock) {
+		pr_warn_once("v4l2-ctrls: skipping unusable request handler (buckets=%d lock=%d nr=%u)\n",
+			     !!main_hdl->buckets, !!main_hdl->lock,
+			     main_hdl->nr_of_buckets);
+		return;
+	}
+
+	/*
 	 * Note that it is valid if nothing was found. It means
 	 * that this request doesn't have any controls and so just
 	 * wants to leave the controls unchanged.
