@@ -238,7 +238,7 @@ done
 # If output_file is set we will generate cpio archive
 # we are careful to delete tmp files
 timestamp=
-if test -n "$KBUILD_BUILD_TIMESTAMP"; then
+if test -n "$KBUILD_BUILD_TIMESTAMP" && test "$KBUILD_BUILD_TIMESTAMP" != "-1"; then
 	timestamp="$(date -d"$KBUILD_BUILD_TIMESTAMP" +%s || :)"
 	if test -n "$timestamp"; then
 		timestamp="-t $timestamp"

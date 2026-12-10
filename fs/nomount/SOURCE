@@ -1,0 +1,8 @@
+NoMount v2.3.1 (kernel protocol 23)
+Upstream: https://github.com/maxsteeel/nomount.git
+Commit: dcd77d03e9912f397a586d7da81694d1628f170e
+Imported kernel/src/ verbatim via FinaSU/userspace/nomount/kernel/src at
+28e15fd48fda067b72a35bdfea3db0b0b2c0dd5d; LICENSE copied alongside.
+Native integration: CONFIG_NOMOUNT=y, selected KEYS, fs/Makefile and fs/Kconfig.
+The native provider registers the nomount key type; no external setup script
+or runtime module download is required by the kernel build.

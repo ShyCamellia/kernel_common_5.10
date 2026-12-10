@@ -24,7 +24,10 @@ else
 	VERSION=$KBUILD_BUILD_VERSION
 fi
 
-if [ -z "$KBUILD_BUILD_TIMESTAMP" ]; then
+if [ "$KBUILD_BUILD_TIMESTAMP" = "-1" ]; then
+	# Explicitly omit the build time; an empty value means the default date.
+	TIMESTAMP=
+elif [ -z "$KBUILD_BUILD_TIMESTAMP" ]; then
 	TIMESTAMP=`date`
 else
 	TIMESTAMP=$KBUILD_BUILD_TIMESTAMP

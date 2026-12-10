@@ -1,0 +1,20 @@
+FinaSU v1.8.4
+Upstream: https://github.com/LyraVoid/FinaSU.git
+Commit: 28e15fd48fda067b72a35bdfea3db0b0b2c0dd5d
+Imported: kernel/ (build/setup/editor files omitted), uapi/ materialized at include/uapi/.
+License: GPL-2.0, see LICENSE.
+Local integration: fixed offline Kbuild version 33261 (30000 + pinned rev-list count
+3261), full version v1.8.4-28e15fd4@vendored. No nested Git checkout or fetch.
+SUSFS provider: https://gitlab.com/simonpunk/susfs4ksu.git
+Provider branch: gki-android12-5.10
+Provider commit: b171b24ba026cd9e66f7f99b7ea4852d1bf9c916
+Provider payload: fs/susfs.c, include/linux/susfs{,_def}.h, matching 50 patch.
+Do not apply the upstream KernelSU 10 patch to this driver.
+Local contract fixes: dispatch/refresh the SUS_PATH UID filter introduced by
+this provider, guard optional priority dispatch, invoke the Inline checker via
+CONFIG_SHELL, and require installed target headers for Inline preinit.
+Kernel-side 50 patch adaptations retain MNT_UMOUNT clearing and statx error
+handling from the target tree, distinguish FUSE/non-FUSE kstat markers, and
+supply disabled ratelimited log macros in fs/susfs.c. Inline exec cleanup runs
+at the common return label after free_bprm, so preinit swaps are rolled back on
+all early failures; failed vfs_fstat does not access the uninitialized size.

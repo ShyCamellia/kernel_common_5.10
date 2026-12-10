@@ -6,6 +6,46 @@ on:
       - EXP/Ace2V
   workflow_dispatch:
     inputs:
+      kernelsu:
+        description: Build KernelSU
+        type: boolean
+        default: false
+      kernelsu_next:
+        description: Build KernelSU-Next
+        type: boolean
+        default: false
+      bakasu:
+        description: Build BakaSU
+        type: boolean
+        default: false
+      finasu:
+        description: Build FinaSU
+        type: boolean
+        default: true
+      susfs:
+        description: Enable SUSFS
+        type: boolean
+        default: true
+      nomount:
+        description: Enable NoMount
+        type: boolean
+        default: true
+      droidspaces:
+        description: Enable Droidspaces
+        type: boolean
+        default: false
+      build_time:
+        description: '自定义内核构建时间：输入 S 使用 UTCT（UTC 时间），输入 -1 禁用'
+        type: string
+        default: S
+      builtin_branch:
+        description: '内置分支名称（版本标签）：默认 ShiYi，留空则不修改'
+        type: string
+        default: ShiYi
+      kernel_suffix:
+        description: '自定义内核后缀：留空使用 RAND_STR，输入 -1 禁用'
+        type: string
+        default: ''
       artifact:
         description: Select the build artifacts to upload
         type: choice
@@ -22,14 +62,53 @@ defaults:
   run:
     shell: bash
 
+env:
+  # Expressions are passed as data; never interpolate dispatch inputs into run scripts.
+  INPUT_KERNELSU: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.kernelsu) || 'false' }}
+  INPUT_KERNELSU_NEXT: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.kernelsu_next) || 'false' }}
+  INPUT_BAKASU: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.bakasu) || 'false' }}
+  INPUT_FINASU: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.finasu) || 'true' }}
+  INPUT_SUSFS: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.susfs) || 'true' }}
+  INPUT_NOMOUNT: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.nomount) || 'true' }}
+  INPUT_DROIDSPACES: ${{ github.event_name == 'workflow_dispatch' && toJSON(inputs.droidspaces) || 'false' }}
+  WORKFLOW_EVENT: ${{ github.event_name }}
+  INPUT_BUILD_TIME: ${{ inputs.build_time }}
+  INPUT_BUILTIN_BRANCH: ${{ inputs.builtin_branch }}
+  INPUT_KERNEL_SUFFIX: ${{ inputs.kernel_suffix }}
+
 jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Checkout workflow helpers
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate inputs and generate manager matrix
+        id: matrix
+        env:
+          WORKFLOW_EVENT: ${{ github.event_name }}
+        run: node scripts/ci/workflow-inputs.mjs prepare
+
   build:
+    needs: prepare
+    name: Build ${{ matrix.variant }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       CCACHE_DIR: /home/runner/.ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_COMPILERCHECK: string:zyc-clang-12.0.1-20230207
+      MANAGER: ${{ matrix.manager }}
+      SUSFS: ${{ matrix.susfs }}
+      NOMOUNT: ${{ matrix.nomount }}
+      DROIDSPACES: ${{ matrix.droidspaces }}
       AK3_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
     steps:
       - name: Checkout selected kernel commit
@@ -37,6 +116,10 @@ jobs:
         with:
           path: kernel_src
           persist-credentials: false
+
+      - name: Check manager and feature compatibility
+        working-directory: kernel_src
+        run: bash scripts/ci/prepare-manager.sh --check "$MANAGER" "$SUSFS" "$NOMOUNT"
 
       - name: Free disk space
         run: |
@@ -47,7 +130,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git curl python3 build-essential bc bison flex libssl-dev libelf-dev ccache
+          sudo apt-get install -y git curl python3 build-essential bc bison flex libssl-dev libelf-dev ccache rsync
 
           # Clang 12's ld.lld needs the libxml2 and ICU 74 runtime libraries.
           # Use the runner's signed Ubuntu 24.04 package indexes.
@@ -98,28 +181,81 @@ jobs:
           LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
             "$RUNNER_TEMP/clang/bin/ld.lld" --version
 
+      - name: Configure manager, features and kernel identity
+        working-directory: platform/kernel_platform/common
+        run: |
+          export LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
+          bash scripts/ci/prepare-manager.sh "$MANAGER" "$SUSFS" "$NOMOUNT"
+          bash scripts/ci/configure-droidspaces.sh "$DROIDSPACES"
+          node scripts/ci/workflow-inputs.mjs configure
+
       - name: Build ARM64 kernel Image
         working-directory: platform/kernel_platform/common
         run: |
           export LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          # Manager-specific signing variables must not leak between implementations.
+          source manager-build.env
+          if [[ "$MANAGER" == finasu ]]; then
+            # DER signing certificate extracted from the pinned official v1.8.4 APK.
+            export KSU_EXPECTED_SIZE2=0x2cc
+            export KSU_EXPECTED_HASH2=2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458
+            export KSU_SECOND_SIGNATURE_RELEASE=1 KSU_REQUIRE_PREINIT=1
+          fi
           build_args=(ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu-
             'CC=ccache clang' 'HOSTCC=ccache clang' 'HOSTCXX=ccache clang++')
-          make "${build_args[@]}" gki_defconfig
+          make "${build_args[@]}" olddefconfig
+          node scripts/ci/workflow-inputs.mjs check-release
+          # Preinit is compiled against the generated target UAPI headers.
+          make "${build_args[@]}" headers_install INSTALL_HDR_PATH="$PWD/usr"
+          grep -qx 'CONFIG_KSU=y' .config
+          if [[ "$MANAGER" == bakasu ]]; then
+            for option in KALLSYMS KALLSYMS_ALL KSU_TRACEPOINT_HOOK; do
+              grep -qx "CONFIG_${option}=y" .config || { echo "Missing CONFIG_${option}=y"; exit 1; }
+            done
+            if grep -qx 'CONFIG_KSU_MANUAL_HOOK=y' .config; then
+              echo 'BakaSU RC3 requires the selected native Tracepoint backend'; exit 1
+            fi
+          fi
+          if [[ "$DROIDSPACES" == true ]]; then
+            for option in SYSVIPC POSIX_MQUEUE IPC_NS PID_NS DEVTMPFS NETFILTER_XT_MATCH_ADDRTYPE; do
+              grep -qx "CONFIG_${option}=y" .config || { echo "Missing Droidspaces CONFIG_${option}=y"; exit 1; }
+            done
+          fi
+          for entry in "KSU_SUSFS:$SUSFS" "NOMOUNT:$NOMOUNT"; do
+            option="${entry%%:*}"
+            enabled="${entry#*:}"
+            if [[ "$enabled" == true ]]; then
+              grep -qx "CONFIG_${option}=y" .config || { echo "Missing CONFIG_${option}=y"; exit 1; }
+            elif grep -q "^CONFIG_${option}=" .config; then
+              echo "CONFIG_${option} must be disabled"; exit 1
+            fi
+          done
+          if [[ "$SUSFS" == true ]]; then
+            for option in KSU_HOOK_SUSFS_INLINE KSU_SUSFS_PRIORITY_UID_FILTER; do
+              grep -qx "CONFIG_${option}=y" .config || { echo "Missing CONFIG_${option}=y"; exit 1; }
+            done
+            if grep -qx 'CONFIG_KSU_HOOK_TRACEPOINT=y' .config; then
+              echo 'SUSFS Inline cannot be combined with the Tracepoint backend'
+              exit 1
+            fi
+            bash drivers/kernelsu/tools/check_susfs_inline.sh "$PWD"
+          fi
           make "${build_args[@]}" -j"$(nproc)" Image
           test -s arch/arm64/boot/Image
           test -s vmlinux
           test -s System.map
-          printf 'KERNEL_VERSION=%s\n' "$(make -s kernelversion)" >> "$GITHUB_ENV"
 
       - name: Upload kernel image and symbols
         if: github.event_name == 'push' || inputs.artifact == 'kernel-image' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
-          name: kernel-image
+          name: kernel-image-${{ matrix.variant }}
           path: |
             platform/kernel_platform/common/arch/arm64/boot/Image
             platform/kernel_platform/common/vmlinux
             platform/kernel_platform/common/System.map
+            platform/kernel_platform/common/build-customization.json
           if-no-files-found: error
 
       - name: Package AnyKernel3
@@ -129,6 +265,7 @@ jobs:
           git -C anykernel3 fetch --depth=1 https://github.com/osm0sis/AnyKernel3.git "$AK3_COMMIT"
           git -C anykernel3 checkout --detach FETCH_HEAD
           cp platform/kernel_platform/common/arch/arm64/boot/Image anykernel3/Image
+          cp platform/kernel_platform/common/build-customization.json anykernel3/build-customization.json
           sed -i \
             -e "s|^kernel.string=.*|kernel.string=kernel_common_5.10 (Linux $KERNEL_VERSION)|" \
             -e 's|^do.devicecheck=.*|do.devicecheck=0|' \
@@ -142,6 +279,6 @@ jobs:
         if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
-          name: AK3-kernel_common_5.10-${{ env.KERNEL_VERSION }}
+          name: AK3-kernel_common_5.10-${{ env.KERNEL_VERSION }}-${{ matrix.variant }}
           path: anykernel3/
           if-no-files-found: error

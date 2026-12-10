@@ -85,8 +85,11 @@ find $cpio_dir -type f -print0 |
 # Create archive and try to normalize metadata for reproducibility.
 # For compatibility with older versions of tar, files are fed to tar
 # pre-sorted, as --sort=name might not be available.
+# -1 disables the build timestamp, so do not pass it to tar as a date.
+kheaders_timestamp=$KBUILD_BUILD_TIMESTAMP
+[ "$kheaders_timestamp" != "-1" ] || kheaders_timestamp=
 find $cpio_dir -printf "./%P\n" | LC_ALL=C sort | \
-    tar "${KBUILD_BUILD_TIMESTAMP:+--mtime=$KBUILD_BUILD_TIMESTAMP}" \
+    tar ${kheaders_timestamp:+"--mtime=$kheaders_timestamp"} \
     --exclude=".__afs*" --exclude=".nfs*" \
     --owner=0 --group=0 --numeric-owner --no-recursion --mode=u=rw,go=r,a+X \
     -I $XZ -cf $tarfile -C $cpio_dir/ -T - > /dev/null
