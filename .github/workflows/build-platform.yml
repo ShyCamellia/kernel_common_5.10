@@ -1,5 +1,10 @@
+# ShiYi · Kernel Forge — 构建工作流
+#
+# 手动触发：按「管理器 × 功能」展开独立矩阵，每种管理器一个任务。
+# 推送触发：使用默认配置（FinaSU · SUSFS · NoMount）构建 both 合集。
+# 产物命名：管理器-内核版本[-SUSFS][-NoMount][-DS]，参数说明见 Documentation/build-workflow.md。
 name: ShiYi · Kernel Forge
-run-name: "ShiYi · ${{ github.ref_name }} · ${{ github.event_name == 'workflow_dispatch' && '自选构建' || '默认构建' }} · #${{ github.run_number }}"
+run-name: "ShiYi · ${{ github.ref_name }} · ${{ github.event_name == 'workflow_dispatch' && format('自选 · {0}', inputs.artifact) || '自动 · both' }} · #${{ github.run_number }}"
 
 on:
   push:
@@ -94,6 +99,27 @@ jobs:
         env:
           WORKFLOW_EVENT: ${{ github.event_name }}
         run: node scripts/ci/workflow-inputs.mjs prepare
+
+      # 运行摘要页的任务概览：只读取上一步的矩阵输出，不参与构建本身。
+      - name: "汇总 · 构建计划"
+        env:
+          MATRIX: ${{ steps.matrix.outputs.matrix }}
+          ARTIFACT: ${{ github.event_name == 'workflow_dispatch' && inputs.artifact || 'both' }}
+        run: |
+          node - "$MATRIX" <<'NODE'
+          const fs = require('node:fs');
+          const tasks = JSON.parse(process.argv[2]).include;
+          const flag = (v) => (v === 'true' ? '✓' : '–');
+          const rows = tasks.map((t, i) => `| ${i + 1} | ${t.variant} | ${flag(t.susfs)} | ${flag(t.nomount)} | ${flag(t.droidspaces)} |`);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+            '## 构建计划', '',
+            `分支 \`${process.env.GITHUB_REF_NAME}\` · 产物 \`${process.env.ARTIFACT}\` · 任务数 ${tasks.length}`, '',
+            '| # | 任务 | SUSFS | NoMount | Droidspaces |',
+            '| :-: | :--- | :-: | :-: | :-: |',
+            ...rows, '',
+            '每个任务使用独立源码树；矩阵 `fail-fast: false`，单个组合失败不影响其他任务。', '',
+          ].join('\n'));
+          NODE
 
   build:
     needs: prepare
