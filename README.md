@@ -1,19 +1,58 @@
-<h1 align="center">OnePlus Ace 2 Android Common Kernel</h1>
+<h1 align="center">ShiYi Kernel · Next</h1>
 
-<p align="center">面向一加 Ace 2（PHK110）的 Android 5.10 LTS 内核源码</p>
+<p align="center"><strong>OPlus GKI · Android 12 / Linux 5.10 · ARM64</strong><br>日常少耗电，交互低延迟，游戏看持续帧时间。</p>
 
 <p align="center">
-  <a href="https://github.com/ShyCamellia/kernel_common_5.10/actions/workflows/build-platform.yml"><img alt="build-platform 构建状态" src="https://github.com/ShyCamellia/kernel_common_5.10/actions/workflows/build-platform.yml/badge.svg?branch=android12-5.10-lts"></a>
+  <a href="https://github.com/ShyCamellia/kernel_common_5.10/actions/workflows/build-platform.yml?query=branch%3AEXP%2FAce2V-Next"><img alt="Next 构建状态" src="https://github.com/ShyCamellia/kernel_common_5.10/actions/workflows/build-platform.yml/badge.svg?branch=EXP%2FAce2V-Next"></a>
 </p>
 
 <p align="center">
-  <a href="#项目概览">项目概览</a> ·
-  <a href="#构建与产物">构建与产物</a> ·
-  <a href="#编辑规则">编辑规则</a> ·
-  <a href="#提交规则">提交规则</a>
+  <a href="#实验记录">实验记录</a> · <a href="#开发路线">开发路线</a> ·
+  <a href="#构建与产物">构建下载</a> · <a href="#刷入兼容性">刷入前必读</a> ·
+  <a href="Documentation/shiyi/baseline.md">实测指南</a>
 </p>
+
+## 实验记录
+
+> [!IMPORTANT]
+> **Next 是实验线，不是稳定版。** 构建成功只说明产物已生成。是否能开机、功能是否正常、是否值得合入分别记录。
+
+| 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
+| :--- | :--- | :--- | :--- | :--- |
+| **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [Actions #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 对照可开机；本包待测 | 仅作对照 |
+
+<details open>
+<summary><strong>EXP-000 · 建立可追溯的对照包</strong></summary>
+
+- [94527e2](https://github.com/ShyCamellia/kernel_common_5.10/commit/94527e2) · 新增[只读采样脚本](tools/shiyi/snapshot.sh)，记录 CPU 策略、ZRAM、I/O、PSI 和回收计数。
+- [9b1f1a7](https://github.com/ShyCamellia/kernel_common_5.10/commit/9b1f1a7) · 增加 [A/B 测试规范](Documentation/shiyi/baseline.md)，区分启动验证与性能验收。
+- [67bde7e](https://github.com/ShyCamellia/kernel_common_5.10/commit/67bde7e) · Next 自动打包 AK3，按提交归档生效配置、镜像校验值与编译器信息。
+- **未改内核运行逻辑。** 原机 5.10.236 采样：三组 CPU 均为 `sugov_ext`，空闲策略 `menu`，ZRAM `lz4k`，sda–sdc `mq-deadline`。这些不是新包实测结果。
+
+</details>
+
+每轮追加编号、对照与候选 SHA、改动、构建链接、启动与功能结果、性能证据和取舍。失败记录保留，修正版用 `-r2` 等后缀关联原实验。
+
+## 开发路线
+
+**一次测试一个完整特性或一组紧密相关的补丁。** 提交独立可撤销，合并推送生成一个 AK3；基础功能通过后再叠加，实测有收益再进入日用线。
+
+| 编号 | 候选方向（未合入） | 重点验证 |
+| :--- | :--- | :--- |
+| EXP-001 | Workqueue 能效与空闲唤醒 | 等时待机耗电、唤醒次数、交互延迟 |
+| EXP-002 | EAS、PELT 与任务放置 | 唤醒等待、迁核、游戏后十分钟 P99 帧时间 |
+| EXP-003 | RCU Lazy 独立回移植 | 回调积压、空闲驻留、功耗 |
+| EXP-004 | MGLRU 独立回移植 | 应用重载、内存 PSI、直接回收 |
+| EXP-005 | 页面分配与压缩内存 | 换入延迟、压缩开销 |
+| EXP-006 | Binder IPC | 事务延迟、界面漏帧 |
+| EXP-007 | F2FS 与块层 | 后台写入时的前台响应、数据一致性 |
+| EXP-008 | LLVM 工具链独立升级 | 模块兼容、启动、性能与体积 |
 
 ## 项目概览
+
+[上游维护](https://github.com/ShyCamellia/kernel_common_5.10/tree/android12-5.10-lts) → [日用优化](https://github.com/ShyCamellia/kernel_common_5.10/tree/EXP/Ace2V) → [Next 实验](https://github.com/ShyCamellia/kernel_common_5.10/tree/EXP/Ace2V-Next)。只挑选验收通过的改动回到日用线。
+
+主要实测设备为 **OnePlus Ace 2V · MT6983 · ColorOS 17**。不按测试机内存容量、核心编号或频率表写死策略。
 
 本仓库基于 [AOSP Android Common Kernel](https://android.googlesource.com/kernel/common/+/refs/heads/android12-5.10-lts)，保留 OPlus 适配。GitHub 直接上游为 [wswzgdg/kernel_common_5.10](https://github.com/wswzgdg/kernel_common_5.10)。
 
@@ -28,7 +67,9 @@
 
 [`build-platform`](.github/workflows/build-platform.yml) 同步 Ace 2 平台清单，再使用所选分支上触发运行的提交作为 `kernel_platform/common` 构建内核。
 
-1. 前往 [GitHub Actions](https://github.com/ShyCamellia/kernel_common_5.10/actions/workflows/build-platform.yml)，点击 **Run workflow**，选择分支和 `artifact`。
+Next 的测试推送自动构建 `ak3`；仅更新实验记录时用 `[skip ci]` 跳过重复构建。请按实验表中的提交号匹配 `AK3-…-<SHA>`，不要只看最新提交。`shiyi-baseline-<SHA>` 是分析资料，**不是刷机包**。
+
+1. 如需手动构建，前往 [GitHub Actions](https://github.com/ShyCamellia/kernel_common_5.10/actions/workflows/build-platform.yml)，点击 **Run workflow**，选择分支和 `artifact`。
 2. 构建成功后，打开该次运行的详情页，在 **Artifacts** 下载产物。
 
 | `artifact` | 产物 |
