@@ -19,13 +19,23 @@
 
 | 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
 | :--- | :--- | :--- | :--- | :--- |
-| **EXP-004** · MENU | [`0df9a69` → `e2a4bcf`](https://github.com/ShyCamellia/kernel_common_5.10/compare/0df9a695a0e5...e2a4bcf15b93) | [Actions #50589872996](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50589872996) | 待测 | 暂留 Next |
+| **EXP-005** · 唤醒选核 | [`e2a4bcf` → `0a7a0d4`](https://github.com/ShyCamellia/kernel_common_5.10/compare/e2a4bcf15b93...0a7a0d49be68) | [Actions #50591824874](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50591824874) | 待测 | 暂留 Next |
+| **EXP-004** · MENU | [`0df9a69` → `e2a4bcf`](https://github.com/ShyCamellia/kernel_common_5.10/compare/0df9a695a0e5...e2a4bcf15b93) | [Actions #50589872996](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50589872996) | 已开机，核对 `ge2a4bcf15b93`、`menu` | 能效待测 |
 | **EXP-003** · EAS | [`20650e2` → `0df9a69`](https://github.com/ShyCamellia/kernel_common_5.10/compare/20650e2eb8eb...0df9a695a0e5) | [Actions #50587863247](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50587863247) | 开机成功，已核对 `g0df9a695a0e5` | 性能待测 |
 | **EXP-002** · UTIL_EST | [`2fbbb15` → `20650e2`](https://github.com/ShyCamellia/kernel_common_5.10/compare/2fbbb1548eb9...20650e2eb8eb) | [Actions #50583399091](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50583399091) | 开机正常，已核对 `g20650e2eb8eb` | 性能待测 |
 | **EXP-001** · 能效工作队列 | [`67bde7e` → `2fbbb15`](https://github.com/ShyCamellia/kernel_common_5.10/compare/67bde7e910b1...2fbbb1548eb9) | [构建成功 #50580459303](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50580459303) | 开机成功，开关 `Y` | 能效待测 |
 | **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [构建成功 #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 用户确认开机，测试后已回退 | 仅作对照 |
 
 <details open>
+<summary><strong>EXP-005 · 减少唤醒选核的重复读取</strong></summary>
+
+- [0a7a0d4](https://github.com/ShyCamellia/kernel_common_5.10/commit/0a7a0d49be6882932410349d60e0f0472885f028) · 非对称空闲搜索复用本次唤醒的任务利用率和 UClamp 快照。先检查最近使用 CPU 的亲和性；仅在空闲但不满足容量要求时读取回退容量。不修改大小核偏好。
+- **验证范围**：固定输入的四核模型对照了候选顺序、亲和性、相同容量及无合适核心的回退。模型不覆盖并发变更，且厂商或 EAS 先选定核心时不会走本路径。
+- **验收**：以 EXP-004 为对照，固定模块和 LZ4，比较后台负载下滑动、应用切换和游戏 P99。用 Perfetto 对比唤醒到运行的等待和迁核次数，注意前后台切换时钳制变化。
+
+</details>
+
+<details>
 <summary><strong>EXP-004 · MENU 计时器边界与短空闲预测</strong></summary>
 
 - `648b378` · 在转换为无符号时间之前，将已过期的定时器间隔归零；同时处理含节拍的负时间差。
