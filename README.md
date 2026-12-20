@@ -19,15 +19,25 @@
 
 | 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
 | :--- | :--- | :--- | :--- | :--- |
-| **EXP-001** · 能效工作队列 | [`67bde7e` → `2fbbb15`](https://github.com/ShyCamellia/kernel_common_5.10/compare/67bde7e910b1...2fbbb1548eb9) | [Actions #50580459303](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50580459303) | 待测 | 暂留 Next |
-| **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [构建成功 #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 用户反馈开机成功；运行镜像身份待核对 | 仅作对照 |
+| **EXP-002** · UTIL_EST | [`2fbbb15` → `20650e2`](https://github.com/ShyCamellia/kernel_common_5.10/compare/2fbbb1548eb9...20650e2eb8eb) | [Actions #50583399091](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50583399091) | 待测 | 暂留 Next |
+| **EXP-001** · 能效工作队列 | [`67bde7e` → `2fbbb15`](https://github.com/ShyCamellia/kernel_common_5.10/compare/67bde7e910b1...2fbbb1548eb9) | [构建成功 #50580459303](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50580459303) | 开机成功，开关 `Y` | 能效待测 |
+| **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [构建成功 #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 用户确认开机，测试后已回退 | 仅作对照 |
 
 <details open>
+<summary><strong>EXP-002 · 区分 CPU 争用与真实负载下降</strong></summary>
+
+- `97c43fe` · 适配 [Vincent Guittot 的争用保护](https://github.com/torvalds/linux/commit/50181c0cff31281b9f1071575ffba8a102375ece)。可运行时间显著高于实际执行时间时，不降低任务利用率均值。
+- `20650e2` · 适配 [Pierre Gondois 的衰减修复](https://github.com/torvalds/linux/commit/f2d650618bc721760199ae0133c73ec32c63817e)。没有明显争用时，即使样本高于当前核心容量也允许均值回落。保留 5.10 关闭 FASTUP 时的上升保护及 Android hook。
+- **对照**：保留 EXP-001 工作队列策略。固定镜像处理方式、模块和 ZRAM，比较后台负载下的滑动、游戏后十分钟 P99、温升及退游戏后的功耗。注意争用时估算持续偏高，或回落过快引发掉帧。厂商 hook 可能绕过通用路径；未实测前不宣称收益。
+
+</details>
+
+<details>
 <summary><strong>EXP-001 · 减少后台工作对空闲 CPU 的干扰</strong></summary>
 
 - [87b2dac](https://github.com/ShyCamellia/kernel_common_5.10/commit/87b2dac) · 打开 `CONFIG_WQ_POWER_EFFICIENT_DEFAULT`，允许标有 `WQ_POWER_EFFICIENT` 的队列使用非绑定 worker。可能降低缓存局部性；不改调频、空闲策略或温控。
 - [2fbbb15](https://github.com/ShyCamellia/kernel_common_5.10/commit/2fbbb15) · 只读采样增加工作队列开关和各 CPU 空闲状态的进入次数、驻留微秒数。
-- **生效检查**：核对构建归档中 `kernel.config` 的选项为 `y`，刷后读取 `/sys/module/workqueue/parameters/power_efficient`，预期 `Y`。若仍为 `N`，先查启动参数与实际镜像，不做收益判断。EXP-000 反馈后设备仍报告 5.10.236，与源码 5.10.276 不同，版本字符串不能单独证明镜像身份。
+- **实测**：`5.10.276-o-g2fbbb1548eb9`，`/sys/module/workqueue/parameters/power_efficient` 为 `Y`，调频 `sugov_ext`，空闲策略 `menu`。ZRAM 当前 `lz4`，与 5.10.236 的 `lz4k` 不同，原因未定。上次看到 5.10.236 是测试后主动回退，并非启动失败。
 - **验收**：用新版脚本在两版分别采样，对比同一 CPU 同一状态在等长轻载窗口的计数增量。进入次数不是系统唤醒次数；另测断 USB 待机耗电、息屏唤醒和游戏 P99 帧时间。出现明显回退则恢复已验证镜像。
 
 </details>
@@ -51,7 +61,7 @@
 | 编号 | 候选方向（未合入） | 重点验证 |
 | :--- | :--- | :--- |
 | EXP-001 | Workqueue 能效与空闲唤醒 | 等时待机耗电、唤醒次数、交互延迟 |
-| EXP-002 | EAS、PELT 与任务放置 | 唤醒等待、迁核、游戏后十分钟 P99 帧时间 |
+| EXP-002 | PELT / UTIL_EST 争用与衰减（暂不改 EAS 选核） | 唤醒等待、迁核、游戏后十分钟 P99 帧时间 |
 | EXP-003 | RCU Lazy 独立回移植 | 回调积压、空闲驻留、功耗 |
 | EXP-004 | MGLRU 独立回移植 | 应用重载、内存 PSI、直接回收 |
 | EXP-005 | 页面分配与压缩内存 | 换入延迟、压缩开销 |
