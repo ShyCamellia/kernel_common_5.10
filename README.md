@@ -19,12 +19,22 @@
 
 | 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
 | :--- | :--- | :--- | :--- | :--- |
-| **EXP-003** · EAS | [`20650e2` → `0df9a69`](https://github.com/ShyCamellia/kernel_common_5.10/compare/20650e2eb8eb...0df9a695a0e5) | [Actions #50587863247](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50587863247) | 待测 | 暂留 Next |
+| **EXP-004** · MENU | [`0df9a69` → `e2a4bcf`](https://github.com/ShyCamellia/kernel_common_5.10/compare/0df9a695a0e5...e2a4bcf15b93) | [Actions #50589872996](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50589872996) | 待测 | 暂留 Next |
+| **EXP-003** · EAS | [`20650e2` → `0df9a69`](https://github.com/ShyCamellia/kernel_common_5.10/compare/20650e2eb8eb...0df9a695a0e5) | [Actions #50587863247](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50587863247) | 开机成功，已核对 `g0df9a695a0e5` | 性能待测 |
 | **EXP-002** · UTIL_EST | [`2fbbb15` → `20650e2`](https://github.com/ShyCamellia/kernel_common_5.10/compare/2fbbb1548eb9...20650e2eb8eb) | [Actions #50583399091](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50583399091) | 开机正常，已核对 `g20650e2eb8eb` | 性能待测 |
 | **EXP-001** · 能效工作队列 | [`67bde7e` → `2fbbb15`](https://github.com/ShyCamellia/kernel_common_5.10/compare/67bde7e910b1...2fbbb1548eb9) | [构建成功 #50580459303](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50580459303) | 开机成功，开关 `Y` | 能效待测 |
 | **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [构建成功 #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 用户确认开机，测试后已回退 | 仅作对照 |
 
 <details open>
+<summary><strong>EXP-004 · MENU 计时器边界与短空闲预测</strong></summary>
+
+- `648b378` · 在转换为无符号时间之前，将已过期的定时器间隔归零；同时处理含节拍的负时间差。
+- `e2a4bcf` · 参考 [80606f4eb8d7](https://github.com/torvalds/linux/commit/80606f4eb8d7) 和 [e57c2bf2e89d](https://github.com/torvalds/linux/commit/e57c2bf2e89d)。节拍已停、预测不足一个节拍时，只有下一定时器超过两个节拍才用它覆盖预测。保留 5.10 的每次定时器查询、I/O 等待及延迟限制。
+- **验收**：EXP-003 上实测 `menu`、`HZ=250`、工作队列开关 `Y`、LZ4。两节拍对应 8 ms，不是固定休眠时长。对比短滑动后首帧、连续熄屏唤醒、音乐播放、等时轻载的各状态驻留及功耗。留意浅睡增加或唤醒变慢。
+
+</details>
+
+<details>
 <summary><strong>EXP-003 · EAS 忙时估算与能耗差值保护</strong></summary>
 
 - `fde0cd2` · 适配 [0372e1cf70c2](https://github.com/torvalds/linux/commit/0372e1cf70c2)，在 UTIL_EST 开启时分别估算目标 CPU 忙时和频率需求。频率仍按入队后负载预测。
