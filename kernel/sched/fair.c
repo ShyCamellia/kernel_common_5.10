@@ -4069,6 +4069,11 @@ static inline void util_est_update(struct cfs_rq *cfs_rq,
 	if (task_util(p) > capacity_orig_of(cpu_of(rq_of(cfs_rq))))
 		return;
 
+	/* CPU contention can reduce runtime without reducing demand. */
+	if (ue.ewma > ue.enqueued &&
+	    ue.enqueued + UTIL_EST_MARGIN < READ_ONCE(p->se.avg.runnable_avg))
+		goto done;
+
 	/*
 	 * Update Task's estimated utilization
 	 *
