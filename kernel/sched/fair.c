@@ -4062,11 +4062,9 @@ static inline void util_est_update(struct cfs_rq *cfs_rq,
 		return;
 	}
 
-	/*
-	 * To avoid overestimation of actual task utilization, skip updates if
-	 * we cannot grant there is idle time in this CPU.
-	 */
-	if (task_util(p) > capacity_orig_of(cpu_of(rq_of(cfs_rq))))
+	/* Keep the capacity guard for growth without UTIL_EST_FASTUP. */
+	if (ue.enqueued > ue.ewma &&
+	    ue.enqueued > capacity_orig_of(cpu_of(rq_of(cfs_rq))))
 		return;
 
 	/* CPU contention can reduce runtime without reducing demand. */
