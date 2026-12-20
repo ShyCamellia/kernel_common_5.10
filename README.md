@@ -19,11 +19,21 @@
 
 | 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
 | :--- | :--- | :--- | :--- | :--- |
-| **EXP-002** · UTIL_EST | [`2fbbb15` → `20650e2`](https://github.com/ShyCamellia/kernel_common_5.10/compare/2fbbb1548eb9...20650e2eb8eb) | [Actions #50583399091](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50583399091) | 待测 | 暂留 Next |
+| **EXP-003** · EAS | [`20650e2` → `0df9a69`](https://github.com/ShyCamellia/kernel_common_5.10/compare/20650e2eb8eb...0df9a695a0e5) | [Actions #50587863247](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50587863247) | 待测 | 暂留 Next |
+| **EXP-002** · UTIL_EST | [`2fbbb15` → `20650e2`](https://github.com/ShyCamellia/kernel_common_5.10/compare/2fbbb1548eb9...20650e2eb8eb) | [Actions #50583399091](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50583399091) | 开机正常，已核对 `g20650e2eb8eb` | 性能待测 |
 | **EXP-001** · 能效工作队列 | [`67bde7e` → `2fbbb15`](https://github.com/ShyCamellia/kernel_common_5.10/compare/67bde7e910b1...2fbbb1548eb9) | [构建成功 #50580459303](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50580459303) | 开机成功，开关 `Y` | 能效待测 |
 | **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [构建成功 #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 用户确认开机，测试后已回退 | 仅作对照 |
 
 <details open>
+<summary><strong>EXP-003 · EAS 忙时估算与能耗差值保护</strong></summary>
+
+- `fde0cd2` · 适配 [0372e1cf70c2](https://github.com/torvalds/linux/commit/0372e1cf70c2)，在 UTIL_EST 开启时分别估算目标 CPU 忙时和频率需求。频率仍按入队后负载预测。
+- `0df9a69` · 适配 [619e090c8e40](https://github.com/torvalds/linux/commit/619e090c8e40)，若两次采样不一致导致能耗增量为负，在无符号减法前退出。亲和性允许则保留原 CPU，否则走常规选核。
+- **验收**：以 EXP-002 为对照，固定 LZ4、模块和环境；对比多任务滑动、唤醒等待、跨集群迁移、游戏 P99 和温升。留意额外取样成本。厂商选核 hook 可能提前返回，EAS 已开启不等于通用路径一定被调用。
+
+</details>
+
+<details>
 <summary><strong>EXP-002 · 区分 CPU 争用与真实负载下降</strong></summary>
 
 - `97c43fe` · 适配 [Vincent Guittot 的争用保护](https://github.com/torvalds/linux/commit/50181c0cff31281b9f1071575ffba8a102375ece)。可运行时间显著高于实际执行时间时，不降低任务利用率均值。
@@ -62,12 +72,17 @@
 | :--- | :--- | :--- |
 | EXP-001 | Workqueue 能效与空闲唤醒 | 等时待机耗电、唤醒次数、交互延迟 |
 | EXP-002 | PELT / UTIL_EST 争用与衰减（暂不改 EAS 选核） | 唤醒等待、迁核、游戏后十分钟 P99 帧时间 |
-| EXP-003 | RCU Lazy 独立回移植 | 回调积压、空闲驻留、功耗 |
-| EXP-004 | MGLRU 独立回移植 | 应用重载、内存 PSI、直接回收 |
-| EXP-005 | 页面分配与压缩内存 | 换入延迟、压缩开销 |
-| EXP-006 | Binder IPC | 事务延迟、界面漏帧 |
-| EXP-007 | F2FS 与块层 | 后台写入时的前台响应、数据一致性 |
-| EXP-008 | LLVM 工具链独立升级 | 模块兼容、启动、性能与体积 |
+| EXP-003 | EAS 能耗计算与差值保护 | 选核、迁移、温升 |
+| EXP-004 | MENU 空闲预测 | 驻留时间、唤醒延迟 |
+| EXP-005 | 唤醒选核 | 跨集群迁移、就绪等待 |
+| EXP-006 | UClamp | 性能请求与回落 |
+| EXP-007 | PSI 与调度统计 | 切换开销、统计准确性 |
+| EXP-008–009 | 页面分配与回收 | 分配延迟、直接回收 |
+| EXP-010 | Binder IPC | 事务延迟、界面漏帧 |
+| EXP-011–012 | 块层、预读与 F2FS | 前台响应、数据一致性 |
+| EXP-013–015 | ARM64、RCU 基础路径、LLVM（分轮） | 兼容性、能效、性能 |
+
+暂缓 RCU Lazy、MGLRU 和压缩库升级。已知反馈：默认 LZ4 正常，Scene 切到 LZ4K 后 ZRAM 显示为零，切回 LZ4 恢复。未定位原因，不作为本轮变量。
 
 ## 项目概览
 
