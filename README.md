@@ -19,9 +19,20 @@
 
 | 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
 | :--- | :--- | :--- | :--- | :--- |
-| **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [Actions #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 对照可开机；本包待测 | 仅作对照 |
+| **EXP-001** · 能效工作队列 | [`67bde7e` → `2fbbb15`](https://github.com/ShyCamellia/kernel_common_5.10/compare/67bde7e910b1...2fbbb1548eb9) | [Actions #50580459303](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50580459303) | 待测 | 暂留 Next |
+| **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [构建成功 #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 用户反馈开机成功；运行镜像身份待核对 | 仅作对照 |
 
 <details open>
+<summary><strong>EXP-001 · 减少后台工作对空闲 CPU 的干扰</strong></summary>
+
+- [87b2dac](https://github.com/ShyCamellia/kernel_common_5.10/commit/87b2dac) · 打开 `CONFIG_WQ_POWER_EFFICIENT_DEFAULT`，允许标有 `WQ_POWER_EFFICIENT` 的队列使用非绑定 worker。可能降低缓存局部性；不改调频、空闲策略或温控。
+- [2fbbb15](https://github.com/ShyCamellia/kernel_common_5.10/commit/2fbbb15) · 只读采样增加工作队列开关和各 CPU 空闲状态的进入次数、驻留微秒数。
+- **生效检查**：核对构建归档中 `kernel.config` 的选项为 `y`，刷后读取 `/sys/module/workqueue/parameters/power_efficient`，预期 `Y`。若仍为 `N`，先查启动参数与实际镜像，不做收益判断。EXP-000 反馈后设备仍报告 5.10.236，与源码 5.10.276 不同，版本字符串不能单独证明镜像身份。
+- **验收**：用新版脚本在两版分别采样，对比同一 CPU 同一状态在等长轻载窗口的计数增量。进入次数不是系统唤醒次数；另测断 USB 待机耗电、息屏唤醒和游戏 P99 帧时间。出现明显回退则恢复已验证镜像。
+
+</details>
+
+<details>
 <summary><strong>EXP-000 · 建立可追溯的对照包</strong></summary>
 
 - [94527e2](https://github.com/ShyCamellia/kernel_common_5.10/commit/94527e2) · 新增[只读采样脚本](tools/shiyi/snapshot.sh)，记录 CPU 策略、ZRAM、I/O、PSI 和回收计数。
