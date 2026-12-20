@@ -287,7 +287,7 @@ static int menu_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 	u64 predicted_ns;
 	u64 interactivity_req;
 	unsigned long nr_iowaiters;
-	ktime_t delta_next;
+	ktime_t delta, delta_next;
 	int i, idx;
 
 	if (data->needs_update) {
@@ -303,8 +303,15 @@ static int menu_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 		menu_update_intervals(data, UINT_MAX);
 	}
 
-	/* determine the expected residency time, round up */
-	data->next_timer_ns = tick_nohz_get_sleep_length(&delta_next);
+	/* An expired timer must not look like a long unsigned interval. */
+	delta = tick_nohz_get_sleep_length(&delta_next);
+	if (unlikely(delta < 0)) {
+		delta = 0;
+		delta_next = 0;
+	} else if (unlikely(delta_next < 0)) {
+		delta_next = 0;
+	}
+	data->next_timer_ns = delta;
 
 	nr_iowaiters = nr_iowait_cpu(dev->cpu);
 	data->bucket = which_bucket(data->next_timer_ns, nr_iowaiters);
