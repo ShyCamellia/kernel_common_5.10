@@ -341,15 +341,13 @@ static int menu_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 
 	if (tick_nohz_tick_stopped()) {
 		/*
-		 * If the tick is already stopped, the cost of possible short
-		 * idle duration misprediction is much higher, because the CPU
-		 * may be stuck in a shallow idle state for a long time as a
-		 * result of it.  In that case say we might mispredict and use
-		 * the known time till the closest timer event for the idle
-		 * state selection.
+		 * A near timer bounds the cost of staying in a shallow state.
+		 * Otherwise avoid getting stuck there on a short prediction
+		 * when the periodic tick is no longer available.
 		 */
-		if (predicted_ns < TICK_NSEC)
-			predicted_ns = delta_next;
+		if (predicted_ns < TICK_NSEC &&
+		    data->next_timer_ns > 2 * TICK_NSEC)
+			predicted_ns = data->next_timer_ns;
 	} else {
 		/*
 		 * Use the performance multiplier and the user-configurable
