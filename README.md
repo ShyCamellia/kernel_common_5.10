@@ -19,8 +19,7 @@
 
 | 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
 | :--- | :--- | :--- | :--- | :--- |
-| **EXP-010** · SIS_UTIL | [`77f589f` → `a84a54a`](https://github.com/ShyCamellia/kernel_common_5.10/compare/77f589fcee4e...a84a54a) | [构建触发提交 `a84a54a`](https://github.com/ShyCamellia/kernel_common_5.10/commit/a84a54a)（本轮在代码推送后额外提交 README 以触发 AK3） | 待测 | 暂留 Next |
-| **EXP-010** · SIS_UTIL | [`77f589f` → `a84a54a`](https://github.com/ShyCamellia/kernel_common_5.10/compare/77f589fcee4e...a84a54a) | 最新实验构建待确认 | 待测 | Next 实验 |
+| **EXP-010** · SIS_UTIL | [`77f589f` → `e03937c`](https://github.com/ShyCamellia/kernel_common_5.10/compare/77f589fcee4e...e03937cd4cc9) | [Actions #50770487586](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50770487586)（编译中） | 待测 | 暂留 Next |
 | **EXP-009** · scan budget accounting | [`1249838` → `1dc32e1`](https://github.com/ShyCamellia/kernel_common_5.10/compare/124983871d2e...1dc32e160485) | [Actions #50746857175](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50746857175) | 用户确认开机（其后切换 LZ4K 时已复现 ZRAM reset） | 暂留 Next |
 | **EXP-008** · SMT idle search | [`1ead258` → `1249838`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...124983871d2e) | [构建成功 #50742891916](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50742891916) | 待测 | 暂留 Next |
 | **EXP-007** · idle scan EMA | [`1ead258` → `fb28903`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...fb2890331caa) | [构建成功 #50726710760](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50726710760) | 已开机，后缀 `gfb2890331caa` | 调度效果待测 |
