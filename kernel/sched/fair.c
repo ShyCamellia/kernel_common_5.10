@@ -6442,7 +6442,12 @@ static int select_idle_cpu(struct task_struct *p, struct sched_domain *sd, int t
 	}
 
 	time = cpu_clock(this) - time;
-	update_avg(&this_sd->avg_scan_cost, time);
+	{
+		s64 delta = (s64)(time - this_sd->avg_scan_cost);
+
+		/* Match the runqueue avg_idle update, including signed rounding. */
+		this_sd->avg_scan_cost += delta / 8;
+	}
 
 	return cpu;
 }
