@@ -143,7 +143,7 @@
 | EXP-011–012 | 块层、预读与 F2FS | 前台响应、数据一致性 |
 | EXP-013–015 | ARM64、RCU 基础路径、LLVM（分轮） | 兼容性、能效、性能 |
 
-暂缓 RCU Lazy、MGLRU 和压缩库升级。已知反馈：默认 LZ4 正常，Scene 切到 LZ4K 后 ZRAM 显示为零，切回 LZ4 恢复。未定位原因，不作为本轮变量。
+**SIS_UTIL 实验起点**：Scene 复现后用户已手动切回 LZ4。开始此实验前，本机只读确认 LZ4 选中、zram0 容量 10 GiB、initstate 为初始化值、/proc/swaps 有效，MemAvailable 约 5.64 GiB。不得把无 swap 的故障现场用于评估调度器。
 
 UClamp 评估：5.10.276 ACK 已包含主要上游修正（`util_fits_cpu()`、`task_fits_cpu()` 复用适配判断、任务组限制与 rq 聚合逻辑），暂不强推新的 UClamp 改动，改为 EXP-006 的 PSI 路径优化。
 
