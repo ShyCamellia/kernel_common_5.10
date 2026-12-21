@@ -6409,6 +6409,7 @@ static int select_idle_cpu(struct task_struct *p, struct sched_domain *sd, int t
 	u64 time;
 	int this = smp_processor_id();
 	int cpu, nr = INT_MAX;
+	struct sched_domain_shared *sd_share;
 
 	this_sd = rcu_dereference(*this_cpu_ptr(&sd_llc));
 	if (!this_sd)
@@ -6424,9 +6425,22 @@ static int select_idle_cpu(struct task_struct *p, struct sched_domain *sd, int t
 	if (sched_feat(SIS_AVG_CPU) && avg_idle < avg_cost)
 		return -1;
 
-	if (sched_feat(SIS_PROP)) {
+	if (sched_feat(SIS_UTIL)) {
+		sd_share = rcu_dereference(per_cpu(sd_llc_shared, target));
+		if (sd_share) {
+			/*
+			 * The periodic LLC balance supplies a smoothed scan
+			 * budget. Keep SIS_PROP when this hint is unavailable.
+			 */
+			nr = READ_ONCE(sd_share->nr_idle_scan) + 1;
+			if (nr <= 1)
+				return -1;
+		}
+	}
+
+	if (sched_feat(SIS_PROP) && nr == INT_MAX) {
 		u64 span_avg = sd->span_weight * avg_idle;
-		if (span_avg > 4*avg_cost)
+		if (span_avg > 4 * avg_cost)
 			nr = div_u64(span_avg, avg_cost);
 		else
 			nr = 4;
@@ -9307,12 +9321,49 @@ find_idlest_group(struct sched_domain *sd, struct task_struct *p, int this_cpu)
  * @sds: variable to hold the statistics for this sched_domain.
  */
 
+static void update_idle_cpu_scan(struct lb_env *env, unsigned long sum_util)
+{
+	struct sched_domain_shared *sd_share;
+	int llc_weight, pct;
+	u64 x, y, tmp;
+
+	if (!sched_feat(SIS_UTIL) || env->idle == CPU_NEWLY_IDLE)
+		return;
+
+	llc_weight = per_cpu(sd_llc_size, env->dst_cpu);
+	if (llc_weight <= 0 || env->sd->span_weight != llc_weight)
+		return;
+
+	sd_share = rcu_dereference(per_cpu(sd_llc_shared, env->dst_cpu));
+	if (!sd_share)
+		return;
+
+	x = sum_util;
+	do_div(x, llc_weight);
+	if (x >= SCHED_CAPACITY_SCALE)
+		x = SCHED_CAPACITY_SCALE;
+
+	/* Quadratic scan budget, reaching zero at the overload watermark. */
+	pct = env->sd->imbalance_pct;
+	tmp = x * x * pct * pct;
+	do_div(tmp, 10000 * SCHED_CAPACITY_SCALE);
+	tmp = min_t(u64, tmp, SCHED_CAPACITY_SCALE);
+	y = SCHED_CAPACITY_SCALE - tmp;
+	y *= llc_weight;
+	do_div(y, SCHED_CAPACITY_SCALE);
+	if (y > llc_weight)
+		y = llc_weight;
+
+	WRITE_ONCE(sd_share->nr_idle_scan, (int)y);
+}
+
 static inline void update_sd_lb_stats(struct lb_env *env, struct sd_lb_stats *sds)
 {
 	struct sched_domain *child = env->sd->child;
 	struct sched_group *sg = env->sd->groups;
 	struct sg_lb_stats *local = &sds->local_stat;
 	struct sg_lb_stats tmp_sgs;
+	unsigned long sum_util = 0;
 	int sg_status = 0;
 
 	do {
@@ -9344,6 +9395,7 @@ next_group:
 		/* Now, start updating sd_lb_stats */
 		sds->total_load += sgs->group_load;
 		sds->total_capacity += sgs->group_capacity;
+		sum_util += sgs->group_util;
 
 		sg = sg->next;
 	} while (sg != env->sd->groups);
@@ -9370,6 +9422,8 @@ next_group:
 		WRITE_ONCE(rd->overutilized, SG_OVERUTILIZED);
 		trace_sched_overutilized_tp(rd, SG_OVERUTILIZED);
 	}
+
+	update_idle_cpu_scan(env, sum_util);
 }
 
 static inline long adjust_numa_imbalance(int imbalance, int nr_running)
