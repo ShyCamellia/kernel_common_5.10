@@ -19,7 +19,8 @@
 
 | 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
 | :--- | :--- | :--- | :--- | :--- |
-| **EXP-009** · scan budget accounting | [`1249838` → `1dc32e1`](https://github.com/ShyCamellia/kernel_common_5.10/compare/124983871d2e...1dc32e160485) | [Actions #50746857175](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50746857175) | 待测 | 暂留 Next |
+| **EXP-010** · SIS_UTIL | [`77f589f` → `a84a54a`](https://github.com/ShyCamellia/kernel_common_5.10/compare/77f589fcee4e...a84a54a) | 最新实验构建待确认 | 待测 | Next 实验 |
+| **EXP-009** · scan budget accounting | [`1249838` → `1dc32e1`](https://github.com/ShyCamellia/kernel_common_5.10/compare/124983871d2e...1dc32e160485) | [Actions #50746857175](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50746857175) | 用户确认开机（其后切换 LZ4K 时已复现 ZRAM reset） | 暂留 Next |
 | **EXP-008** · SMT idle search | [`1ead258` → `1249838`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...124983871d2e) | [构建成功 #50742891916](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50742891916) | 待测 | 暂留 Next |
 | **EXP-007** · idle scan EMA | [`1ead258` → `fb28903`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...fb2890331caa) | [构建成功 #50726710760](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50726710760) | 已开机，后缀 `gfb2890331caa` | 调度效果待测 |
 | **EXP-006** · PSI 时钟采样 | [`0a7a0d4` → `1dc41c8`](https://github.com/ShyCamellia/kernel_common_5.10/compare/0a7a0d49be68...1dc41c83d19c) | [构建成功 #50669510326](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50669510326) | 已开机，`/proc/pressure/{cpu,memory,io}` 均正常更新 | 性能待测 |
@@ -31,6 +32,17 @@
 | **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [构建成功 #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 用户确认开机，测试后已回退 | 仅作对照 |
 
 <details open>
+<summary><strong>EXP-010 · SIS_UTIL：基于 LLC 利用率的空闲 CPU 搜索预算</strong></summary>
+
+- [7e5e5c6](https://github.com/ShyCamellia/kernel_common_5.10/commit/7e5e5c6) · 在 Android vendor-reserved 数据之后追加 per-LLC hint，按拓扑容量初始化 scan budget。
+- [a84a54a](https://github.com/ShyCamellia/kernel_common_5.10/commit/a84a54a) · 加入 `SIS_UTIL`。常规周期 LLC 负载均衡将各 sched group 的 `group_util` 求和，按上游二次预算公式更新 `nr_idle_scan`；`select_idle_cpu()` 在 hint 可用时用它限制 wakeup 扫描，hint 不可用时仍走原有 `SIS_PROP`。
+- **刻意不同于上游默认**：Next 实验版默认打开；从最初到过载经 1,056,768 组模型验证，预算单调且范围是 0 到 LLC CPU 数。`nr_idle_scan` 放在 vendor reserve 后，不覆盖 OPlus Hook 字段。尚未并入新的 `select_idle_capacity()` hook：当前 hook 中存在 utilization 的候选选择，后续按真机 LLC/SMT/Hook 路径决定是否需要。
+- **测试重点**：确认内核后缀与本次 SHA 相符；低负载看桌面手感、游戏帧时间和迁核；高负载看调度延迟及卡顿。参考上游记录的限制：启发式预算可能漏掉偏斜负载下的空闲核，忙负载下可能减少扫描但增加误选/抢占；不会预设它一定省电或提速。
+- **安全基线**：实验前 ZRAM 已由用户切回 LZ4、10 GiB，swap 已启用；本实验只触及 scheduler，没有更改任何 ZRAM、swap 或 reserve 分区代码。
+
+</details>
+
+<details>
 <summary><strong>EXP-009 · 预算截断的空闲扫描纳入成本统计</strong></summary>
 
 - [1dc32e1](https://github.com/ShyCamellia/kernel_common_5.10/commit/1dc32e16048555f0906599271fce36c1edfb54b6) · 当 SIS_PROP 搜索预算耗尽时，不再提前 return；将本次扫描记为失败（`cpu = -1`），统一经过实际耗时测量及 `avg_scan_cost` 更新。扫描次数预算不变。
