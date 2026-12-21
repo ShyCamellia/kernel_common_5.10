@@ -19,7 +19,8 @@
 
 | 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
 | :--- | :--- | :--- | :--- | :--- |
-| **EXP-007** · idle scan EMA | [`1ead258` → `fb28903`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...fb2890331caa) | [Actions #50726710760](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50726710760) | 待测 | 暂留 Next |
+| **EXP-008** · SMT idle search | [`1ead258` → `1249838`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...124983871d2e) | [Actions #50742891916](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50742891916) | 待测 | 暂留 Next |
+| **EXP-007** · idle scan EMA | [`1ead258` → `fb28903`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...fb2890331caa) | [构建成功 #50726710760](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50726710760) | 已开机，后缀 `gfb2890331caa` | 调度效果待测 |
 | **EXP-006** · PSI 时钟采样 | [`0a7a0d4` → `1dc41c8`](https://github.com/ShyCamellia/kernel_common_5.10/compare/0a7a0d49be68...1dc41c83d19c) | [构建成功 #50669510326](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50669510326) | 已开机，`/proc/pressure/{cpu,memory,io}` 均正常更新 | 性能待测 |
 | **EXP-005** · 唤醒选核 | [`e2a4bcf` → `0a7a0d4`](https://github.com/ShyCamellia/kernel_common_5.10/compare/e2a4bcf15b93...0a7a0d49be68) | [Actions #50591824874](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50591824874) | 开机成功，核对 `g0a7a0d49be68`、`menu`、`Y` | 性能待测 |
 | **EXP-004** · MENU | [`0df9a69` → `e2a4bcf`](https://github.com/ShyCamellia/kernel_common_5.10/compare/0df9a695a0e5...e2a4bcf15b93) | [Actions #50589872996](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50589872996) | 已开机，核对 `ge2a4bcf15b93`、`menu` | 能效待测 |
@@ -29,6 +30,15 @@
 | **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [构建成功 #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 用户确认开机，测试后已回退 | 仅作对照 |
 
 <details open>
+<summary><strong>EXP-008 · SMT 空闲搜索跳过已检查的目标 CPU</strong></summary>
+
+- [1249838](https://github.com/ShyCamellia/kernel_common_5.10/commit/124983871d2ee08a5ff4a02d0321187d7bb2f4f7) · 参考 [b9bae70440d21e106fbc098803b5a190df65f2e0](https://github.com/torvalds/linux/commit/b9bae70440d21e106fbc098803b5a190df65f2e0)。目标逻辑 CPU 在本函数前已查过，SMT fallback 仅看兄弟线程；不改优先级与其他 CPU 扫描。
+- **模型**：16,384 组 SMT 掩码、任务亲和和空闲组合确认候选集合等价于“原集合减去目标”。CPU 无 SMT 或 sibling 仅自身时无候选变化。不要把它描述成必然的吞吐/能耗提升。
+- **验证条件**：Ace 2V 若 SMT 未启用，此补丁在运行时无效；先核对 CPU topology 的 `thread_siblings_list` 和实际 SMT 状态。高负载可对比唤醒扫描时长及 P99 帧时间。工作树内另有未提交的 idle scan 起点改动，未纳入此构建。
+
+</details>
+
+<details>
 <summary><strong>EXP-007 · 校正空闲扫描成本的有符号 EMA</strong></summary>
 
 - [fb28903](https://github.com/ShyCamellia/kernel_common_5.10/commit/fb2890331caa0f9f0cddec0cd89851c7e4d8d9b7) · 对齐 `select_idle_cpu()` 的 `avg_scan_cost` 与 runqueue `avg_idle` 的 EMA 更新方式。负差值用带符号除法，避免 `>> 3` 对负数的实现定义取整让 `SIS_AVG_CPU` 的比较阈值有偏差。不新增共享结构、静态开关或扫描上限。
@@ -116,9 +126,9 @@
 | EXP-004 | MENU 空闲预测 | 驻留时间、唤醒延迟 |
 | EXP-005 | 唤醒选核 | 跨集群迁移、就绪等待 |
 | EXP-006 | PSI 单次时钟采样与统计开销 | 切换开销、PSI 输出连续性 |
-| EXP-007 | 空闲 CPU 扫描成本 EMA | 高负载扫描延迟、唤醒等待 |
-| EXP-008 | 调度统计运行时开销 | CPU 迁移、厂商统计依赖 |
-| EXP-009–010 | 页面分配与回收 | 分配延迟、直接回收 |
+| EXP-008 | SMT 空闲 sibling 重复扫描 | 扫描耗时、P99 帧时间（需确认 SMT 生效） |
+| EXP-009 | UClamp 与调度频率协同 | 频率响应、上限遵守情况 |
+| EXP-010 | Direct Reclaim 与内存回收 | 分配延迟、内存 PSI |
 | EXP-010 | Binder IPC | 事务延迟、界面漏帧 |
 | EXP-011–012 | 块层、预读与 F2FS | 前台响应、数据一致性 |
 | EXP-013–015 | ARM64、RCU 基础路径、LLVM（分轮） | 兼容性、能效、性能 |
