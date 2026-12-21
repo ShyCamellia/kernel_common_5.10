@@ -9354,7 +9354,8 @@ static void update_idle_cpu_scan(struct lb_env *env, unsigned long sum_util)
 	if (y > llc_weight)
 		y = llc_weight;
 
-	WRITE_ONCE(sd_share->nr_idle_scan, (int)y);
+	if (READ_ONCE(sd_share->nr_idle_scan) != (int)y)
+		WRITE_ONCE(sd_share->nr_idle_scan, (int)y);
 }
 
 static inline void update_sd_lb_stats(struct lb_env *env, struct sd_lb_stats *sds)
