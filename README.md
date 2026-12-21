@@ -19,7 +19,8 @@
 
 | 编号 | 对照 → 测试提交 | 构建与下载 | Ace 2V 真机 | 决定 |
 | :--- | :--- | :--- | :--- | :--- |
-| **EXP-008** · SMT idle search | [`1ead258` → `1249838`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...124983871d2e) | [Actions #50742891916](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50742891916) | 待测 | 暂留 Next |
+| **EXP-009** · scan budget accounting | [`1249838` → `1dc32e1`](https://github.com/ShyCamellia/kernel_common_5.10/compare/124983871d2e...1dc32e160485) | [Actions #50746857175](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50746857175) | 待测 | 暂留 Next |
+| **EXP-008** · SMT idle search | [`1ead258` → `1249838`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...124983871d2e) | [构建成功 #50742891916](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50742891916) | 待测 | 暂留 Next |
 | **EXP-007** · idle scan EMA | [`1ead258` → `fb28903`](https://github.com/ShyCamellia/kernel_common_5.10/compare/1ead25894d11...fb2890331caa) | [构建成功 #50726710760](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50726710760) | 已开机，后缀 `gfb2890331caa` | 调度效果待测 |
 | **EXP-006** · PSI 时钟采样 | [`0a7a0d4` → `1dc41c8`](https://github.com/ShyCamellia/kernel_common_5.10/compare/0a7a0d49be68...1dc41c83d19c) | [构建成功 #50669510326](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50669510326) | 已开机，`/proc/pressure/{cpu,memory,io}` 均正常更新 | 性能待测 |
 | **EXP-005** · 唤醒选核 | [`e2a4bcf` → `0a7a0d4`](https://github.com/ShyCamellia/kernel_common_5.10/compare/e2a4bcf15b93...0a7a0d49be68) | [Actions #50591824874](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50591824874) | 开机成功，核对 `g0a7a0d49be68`、`menu`、`Y` | 性能待测 |
@@ -30,6 +31,15 @@
 | **EXP-000** · 构建基线 | [`ef9bfbc` → `67bde7e`](https://github.com/ShyCamellia/kernel_common_5.10/compare/ef9bfbcaca6a...67bde7e910b1) | [构建成功 #50529206285](https://github.com/ShyCamellia/kernel_common_5.10/actions/runs/50529206285) | 用户确认开机，测试后已回退 | 仅作对照 |
 
 <details open>
+<summary><strong>EXP-009 · 预算截断的空闲扫描纳入成本统计</strong></summary>
+
+- [1dc32e1](https://github.com/ShyCamellia/kernel_common_5.10/commit/1dc32e16048555f0906599271fce36c1edfb54b6) · 当 SIS_PROP 搜索预算耗尽时，不再提前 return；将本次扫描记为失败（`cpu = -1`），统一经过实际耗时测量及 `avg_scan_cost` 更新。扫描次数预算不变。
+- 这是 EXP-007 EMA 与 EXP-008 选核的直接配套：高负载下失败搜索变慢，历史成本现也会反映出来。未调整 `SIS_AVG_CPU` 默认值或异构选核策略。
+- **验证**：对 1,097,724 组预算、掩码和空闲状态组合检查退出边界；与 EXP-008 的 SMT 补丁同一测试构建。
+
+</details>
+
+<details>
 <summary><strong>EXP-008 · SMT 空闲搜索跳过已检查的目标 CPU</strong></summary>
 
 - [1249838](https://github.com/ShyCamellia/kernel_common_5.10/commit/124983871d2ee08a5ff4a02d0321187d7bb2f4f7) · 参考 [b9bae70440d21e106fbc098803b5a190df65f2e0](https://github.com/torvalds/linux/commit/b9bae70440d21e106fbc098803b5a190df65f2e0)。目标逻辑 CPU 在本函数前已查过，SMT fallback 仅看兄弟线程；不改优先级与其他 CPU 扫描。
