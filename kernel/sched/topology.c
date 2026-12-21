@@ -1412,6 +1412,7 @@ sd_init(struct sched_domain_topology_level *tl,
 		sd->shared = *per_cpu_ptr(sdd->sds, sd_id);
 		atomic_inc(&sd->shared->ref);
 		atomic_set(&sd->shared->nr_busy_cpus, sd_weight);
+		WRITE_ONCE(sd->shared->nr_idle_scan, sd_weight);
 	}
 
 	sd->private = sdd;

@@ -76,8 +76,10 @@ struct sched_domain_shared {
 	atomic_t	ref;
 	atomic_t	nr_busy_cpus;
 	int		has_idle_cores;
-
 	ANDROID_VENDOR_DATA(1);
+
+	/* SIS_UTIL: periodic load-balance hint for wakeup idle scans. */
+	int		nr_idle_scan;
 };
 
 struct sched_domain {
