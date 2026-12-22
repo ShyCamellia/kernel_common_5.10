@@ -1,6 +1,8 @@
 name: build-platform
 
 on:
+  push:
+    branches: ['EXP/Ace2V-Perf1']
   workflow_dispatch:
     inputs:
       artifact:
@@ -117,7 +119,7 @@ jobs:
           if-no-files-found: error
 
       - name: Package AnyKernel3
-        if: inputs.artifact == 'ak3' || inputs.artifact == 'both'
+        if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
         run: |
           git init -q anykernel3
           git -C anykernel3 fetch --depth=1 https://github.com/osm0sis/AnyKernel3.git "$AK3_COMMIT"
@@ -133,9 +135,9 @@ jobs:
           bash -n anykernel3/anykernel.sh
 
       - name: Upload AnyKernel3
-        if: inputs.artifact == 'ak3' || inputs.artifact == 'both'
+        if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
-          name: AK3-kernel_common_5.10-${{ env.KERNEL_VERSION }}
+          name: AK3-Perf1-${{ env.KERNEL_VERSION }}-${{ github.sha }}
           path: anykernel3/
           if-no-files-found: error
