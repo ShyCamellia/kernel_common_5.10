@@ -2,7 +2,7 @@ name: build-platform
 
 on:
   push:
-    branches: ['EXP/Ace2V-Perf3']
+    branches: ['EXP/Ace2V-Perf4']
   workflow_dispatch:
     inputs:
       artifact:
@@ -138,6 +138,6 @@ jobs:
         if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
-          name: AK3-Perf3-${{ env.KERNEL_VERSION }}-${{ github.sha }}
+          name: AK3-Perf4-${{ env.KERNEL_VERSION }}-${{ github.sha }}
           path: anykernel3/
           if-no-files-found: error
