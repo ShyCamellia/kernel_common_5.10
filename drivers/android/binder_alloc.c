@@ -185,7 +185,6 @@ static int binder_update_page_range(struct binder_alloc *alloc, int allocate,
 	struct binder_lru_page *page;
 	struct vm_area_struct *vma = NULL;
 	struct mm_struct *mm = NULL;
-	bool need_mm = false;
 
 	binder_alloc_debug(BINDER_DEBUG_BUFFER_ALLOC,
 		     "%d: %s pages %pK-%pK\n", alloc->pid,
@@ -198,29 +197,6 @@ static int binder_update_page_range(struct binder_alloc *alloc, int allocate,
 
 	if (allocate == 0)
 		goto free_range;
-
-	for (page_addr = start; page_addr < end; page_addr += PAGE_SIZE) {
-		page = &alloc->pages[(page_addr - alloc->buffer) / PAGE_SIZE];
-		if (!page->page_ptr) {
-			need_mm = true;
-			break;
-		}
-	}
-
-	if (need_mm && mmget_not_zero(alloc->vma_vm_mm))
-		mm = alloc->vma_vm_mm;
-
-	if (mm) {
-		mmap_write_lock(mm);
-		vma = alloc->vma;
-	}
-
-	if (!vma && need_mm) {
-		binder_alloc_debug(BINDER_DEBUG_USER_ERROR,
-				   "%d: binder_alloc_buf failed to map pages in userspace, no vma\n",
-				   alloc->pid);
-		goto err_no_vma;
-	}
 
 	for (page_addr = start; page_addr < end; page_addr += PAGE_SIZE) {
 		int ret;
@@ -240,8 +216,23 @@ static int binder_update_page_range(struct binder_alloc *alloc, int allocate,
 			continue;
 		}
 
-		if (WARN_ON(!vma))
-			goto err_page_ptr_cleared;
+		/*
+		 * alloc->mutex stabilizes the cached prefix. Lock the mm only
+		 * at the first missing page and undo that prefix on failure.
+		 */
+		if (!mm) {
+			if (mmget_not_zero(alloc->vma_vm_mm)) {
+				mm = alloc->vma_vm_mm;
+				mmap_write_lock(mm);
+				vma = alloc->vma;
+			}
+			if (!vma) {
+				binder_alloc_debug(BINDER_DEBUG_USER_ERROR,
+						   "%d: binder_alloc_buf, no vma\n",
+						   alloc->pid);
+				goto err_no_vma;
+			}
+		}
 
 		trace_binder_alloc_page_start(alloc, index);
 		page->page_ptr = alloc_page(GFP_KERNEL |
@@ -296,11 +287,10 @@ err_vm_insert_page_failed:
 		__free_page(page->page_ptr);
 		page->page_ptr = NULL;
 err_alloc_page_failed:
-err_page_ptr_cleared:
+err_no_vma:
 		if (page_addr == start)
 			break;
 	}
-err_no_vma:
 	if (mm) {
 		mmap_write_unlock(mm);
 		mmput_async(mm);
