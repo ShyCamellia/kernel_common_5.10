@@ -2245,6 +2245,13 @@ static void shrink_active_list(unsigned long nr_to_scan,
 
 	spin_unlock_irq(&pgdat->lru_lock);
 
+	/* Preserve scan accounting and tracing without retaking lru_lock. */
+	if (!nr_taken) {
+		trace_mm_vmscan_lru_shrink_active(pgdat->node_id, 0, 0,
+						  0, 0, sc->priority, file);
+		return;
+	}
+
 	while (!list_empty(&l_hold)) {
 		cond_resched();
 		page = lru_to_page(&l_hold);

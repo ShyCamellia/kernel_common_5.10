@@ -124,15 +124,12 @@ gfp_t readahead_gfp_mask(struct address_space *x)
 }
 EXPORT_SYMBOL_GPL(readahead_gfp_mask);
 
-static void read_pages(struct readahead_control *rac, struct list_head *pages,
-		bool skip_page)
+static void submit_read_pages(struct readahead_control *rac,
+			      struct list_head *pages)
 {
 	const struct address_space_operations *aops = rac->mapping->a_ops;
 	struct page *page;
 	struct blk_plug plug;
-
-	if (!readahead_count(rac))
-		goto out;
 
 	blk_start_plug(&plug);
 
@@ -172,8 +169,14 @@ static void read_pages(struct readahead_control *rac, struct list_head *pages,
 
 	BUG_ON(!list_empty(pages));
 	BUG_ON(readahead_count(rac));
+}
 
-out:
+static inline void read_pages(struct readahead_control *rac,
+			      struct list_head *pages, bool skip_page)
+{
+	/* Consecutive cache hits only need to advance the cursor. */
+	if (readahead_count(rac))
+		submit_read_pages(rac, pages);
 	if (skip_page)
 		rac->_index++;
 }
