@@ -6869,7 +6869,8 @@ compute_energy(struct task_struct *p, int dst_cpu, struct perf_domain *pd)
  * other use-cases too. So, until someone finds a better way to solve this,
  * let's keep things simple by re-using the existing slow path.
  */
-static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sync)
+static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sync,
+				     bool *vendor_selected)
 {
 	unsigned long prev_delta = ULONG_MAX, best_delta = ULONG_MAX;
 	unsigned long p_util_min = uclamp_is_used() ? uclamp_eff_value(p, UCLAMP_MIN) : 0;
@@ -6888,8 +6889,10 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sy
 
 	sync_entity_load_avg(&p->se);
 	trace_android_rvh_find_energy_efficient_cpu(p, prev_cpu, sync, &new_cpu);
-	if (new_cpu != INT_MAX)
+	if (new_cpu != INT_MAX) {
+		*vendor_selected = true;
 		return new_cpu;
+	}
 
 	rcu_read_lock();
 	pd = rcu_dereference(rd->pd);
@@ -7054,6 +7057,14 @@ fail:
 	return -1;
 }
 
+enum fair_wake_path {
+	WAKE_RVH_SELECT = 1,
+	WAKE_RVH_EAS,
+	WAKE_EAS,
+	WAKE_IDLE_SIBLING,
+	WAKE_IDLEST_CPU,
+};
+
 /*
  * select_task_rq_fair: Select target runqueue for the waking task in domains
  * that have the 'sd_flag' flag set. In practice, this is SD_BALANCE_WAKE,
@@ -7081,16 +7092,26 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int sd_flag, int wake_f
 		sync_entity_load_avg(&p->se);
 	trace_android_rvh_select_task_rq_fair(p, prev_cpu, sd_flag,
 			wake_flags, &target_cpu);
-	if (target_cpu >= 0)
+	if (target_cpu >= 0) {
+		if (sd_flag & SD_BALANCE_WAKE)
+			trace_sched_wakeup_select(p, prev_cpu, target_cpu,
+						  WAKE_RVH_SELECT);
 		return target_cpu;
+	}
 
 	if (sd_flag & SD_BALANCE_WAKE) {
 		record_wakee(p);
 
 		if (sched_energy_enabled()) {
-			new_cpu = find_energy_efficient_cpu(p, prev_cpu, sync);
-			if (new_cpu >= 0)
+			bool vendor_selected = false;
+
+			new_cpu = find_energy_efficient_cpu(p, prev_cpu, sync,
+							    &vendor_selected);
+			if (new_cpu >= 0) {
+				trace_sched_wakeup_select(p, prev_cpu, new_cpu,
+					vendor_selected ? WAKE_RVH_EAS : WAKE_EAS);
 				return new_cpu;
+			}
 			new_cpu = prev_cpu;
 		}
 
@@ -7121,10 +7142,14 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int sd_flag, int wake_f
 	if (unlikely(sd)) {
 		/* Slow path */
 		new_cpu = find_idlest_cpu(sd, p, cpu, prev_cpu, sd_flag);
+		if (sd_flag & SD_BALANCE_WAKE)
+			trace_sched_wakeup_select(p, prev_cpu, new_cpu,
+						  WAKE_IDLEST_CPU);
 	} else if (sd_flag & SD_BALANCE_WAKE) { /* XXX always ? */
 		/* Fast path */
 
 		new_cpu = select_idle_sibling(p, prev_cpu, new_cpu);
+		trace_sched_wakeup_select(p, prev_cpu, new_cpu, WAKE_IDLE_SIBLING);
 
 		if (want_affine)
 			current->recent_used_cpu = cpu;

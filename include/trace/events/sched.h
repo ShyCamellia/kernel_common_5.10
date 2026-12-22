@@ -188,6 +188,34 @@ DEFINE_EVENT(sched_wakeup_template, sched_wakeup_new,
 	     TP_PROTO(struct task_struct *p),
 	     TP_ARGS(p));
 
+/* Fair wakeup choice before the core scheduler validates the CPU. */
+TRACE_EVENT(sched_wakeup_select,
+
+	TP_PROTO(struct task_struct *p, int prev_cpu, int target_cpu, int path),
+
+	TP_ARGS(p, prev_cpu, target_cpu, path),
+
+	TP_STRUCT__entry(
+		__field(pid_t, pid)
+		__field(pid_t, tgid)
+		__field(int, prev_cpu)
+		__field(int, target_cpu)
+		__field(int, path)
+	),
+
+	TP_fast_assign(
+		__entry->pid = p->pid;
+		__entry->tgid = p->tgid;
+		__entry->prev_cpu = prev_cpu;
+		__entry->target_cpu = target_cpu;
+		__entry->path = path;
+	),
+
+	TP_printk("pid=%d tgid=%d prev_cpu=%d target_cpu=%d path=%d",
+		  __entry->pid, __entry->tgid, __entry->prev_cpu,
+		  __entry->target_cpu, __entry->path)
+);
+
 #ifdef CREATE_TRACE_POINTS
 static inline long __trace_sched_switch_state(bool preempt, struct task_struct *p)
 {
