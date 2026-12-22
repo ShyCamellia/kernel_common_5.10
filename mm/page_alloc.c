@@ -3501,6 +3501,9 @@ void free_unref_page_list(struct list_head *list)
 		set_page_private(page, pfn);
 	}
 
+	if (list_empty(list))
+		return;
+
 	local_irq_save(flags);
 	list_for_each_entry_safe(page, next, list, lru) {
 		unsigned long pfn = page_private(page);
@@ -3513,7 +3516,8 @@ void free_unref_page_list(struct list_head *list)
 		 * Guard against excessive IRQ disabled times when we get
 		 * a large list of pages to free.
 		 */
-		if (++batch_count == SWAP_CLUSTER_MAX) {
+		if (++batch_count == SWAP_CLUSTER_MAX &&
+		    !list_entry_is_head(next, list, lru)) {
 			local_irq_restore(flags);
 			batch_count = 0;
 			local_irq_save(flags);
