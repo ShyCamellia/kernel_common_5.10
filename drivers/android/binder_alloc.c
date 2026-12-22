@@ -67,17 +67,15 @@ static size_t binder_alloc_buffer_size(struct binder_alloc *alloc,
 }
 
 static void binder_insert_free_buffer(struct binder_alloc *alloc,
-				      struct binder_buffer *new_buffer)
+				      struct binder_buffer *new_buffer,
+				      size_t new_buffer_size)
 {
 	struct rb_node **p = &alloc->free_buffers.rb_node;
 	struct rb_node *parent = NULL;
 	struct binder_buffer *buffer;
 	size_t buffer_size;
-	size_t new_buffer_size;
 
 	BUG_ON(!new_buffer->free);
-
-	new_buffer_size = binder_alloc_buffer_size(alloc, new_buffer);
 
 	binder_alloc_debug(BINDER_DEBUG_BUFFER_ALLOC,
 		     "%d: add free buffer, size %zd, at %p\n",
@@ -524,7 +522,7 @@ static struct binder_buffer *binder_alloc_new_buf_locked(
 		new_buffer->user_data = (u8 __user *)buffer->user_data + size;
 		list_add(&new_buffer->entry, &buffer->entry);
 		new_buffer->free = 1;
-		binder_insert_free_buffer(alloc, new_buffer);
+		binder_insert_free_buffer(alloc, new_buffer, buffer_size - size);
 	}
 
 	rb_erase(best_fit, &alloc->free_buffers);
@@ -710,7 +708,9 @@ static void binder_free_buf_locked(struct binder_alloc *alloc,
 			buffer = prev;
 		}
 	}
-	binder_insert_free_buffer(alloc, buffer);
+	/* Neighbouring free buffers may have been merged. */
+	binder_insert_free_buffer(alloc, buffer,
+				  binder_alloc_buffer_size(alloc, buffer));
 }
 
 static void binder_alloc_clear_buf(struct binder_alloc *alloc,
@@ -793,7 +793,7 @@ int binder_alloc_mmap_handler(struct binder_alloc *alloc,
 	buffer->user_data = alloc->buffer;
 	list_add(&buffer->entry, &alloc->buffers);
 	buffer->free = 1;
-	binder_insert_free_buffer(alloc, buffer);
+	binder_insert_free_buffer(alloc, buffer, alloc->buffer_size);
 	alloc->free_async_space = alloc->buffer_size / 2;
 	binder_alloc_set_vma(alloc, vma);
 	mmgrab(alloc->vma_vm_mm);
