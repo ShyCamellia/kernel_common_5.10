@@ -411,7 +411,7 @@ static struct binder_buffer *binder_alloc_new_buf_locked(
 {
 	struct rb_node *n = alloc->free_buffers.rb_node;
 	struct binder_buffer *buffer;
-	size_t buffer_size;
+	size_t buffer_size = 0;
 	struct rb_node *best_fit = NULL;
 	void __user *has_page_addr;
 	void __user *end_page_addr;
@@ -441,19 +441,22 @@ static struct binder_buffer *binder_alloc_new_buf_locked(
 	}
 
 	while (n) {
+		size_t candidate_size;
+
 		buffer = rb_entry(n, struct binder_buffer, rb_node);
 		BUG_ON(!buffer->free);
-		buffer_size = binder_alloc_buffer_size(alloc, buffer);
+		candidate_size = binder_alloc_buffer_size(alloc, buffer);
 
-		if (size < buffer_size) {
-			best_fit = n;
-			n = n->rb_left;
-		} else if (size > buffer_size)
+		if (size > candidate_size) {
 			n = n->rb_right;
-		else {
-			best_fit = n;
-			break;
+			continue;
 		}
+
+		best_fit = n;
+		buffer_size = candidate_size;
+		if (size == buffer_size)
+			break;
+		n = n->rb_left;
 	}
 	if (best_fit == NULL) {
 		size_t allocated_buffers = 0;
@@ -491,10 +494,7 @@ static struct binder_buffer *binder_alloc_new_buf_locked(
 				   free_buffers, largest_free_size);
 		return ERR_PTR(-ENOSPC);
 	}
-	if (n == NULL) {
-		buffer = rb_entry(best_fit, struct binder_buffer, rb_node);
-		buffer_size = binder_alloc_buffer_size(alloc, buffer);
-	}
+	buffer = rb_entry(best_fit, struct binder_buffer, rb_node);
 
 	binder_alloc_debug(BINDER_DEBUG_BUFFER_ALLOC,
 		     "%d: binder_alloc_buf size %zd got buffer %p size %zd\n",
