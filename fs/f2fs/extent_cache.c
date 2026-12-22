@@ -562,8 +562,10 @@ static bool __lookup_extent_tree(struct inode *inode, pgoff_t pgofs,
 	*ei = en->ei;
 	spin_lock(&eti->extent_lock);
 	if (!list_empty(&en->list)) {
-		list_move_tail(&en->list, &eti->extent_list);
-		et->cached_en = en;
+		if (!list_is_last(&en->list, &eti->extent_list))
+			list_move_tail(&en->list, &eti->extent_list);
+		if (et->cached_en != en)
+			et->cached_en = en;
 	}
 	spin_unlock(&eti->extent_lock);
 	ret = true;
