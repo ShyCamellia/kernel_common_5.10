@@ -381,8 +381,28 @@ static bool debug_low_async_space_locked(struct binder_alloc *alloc, int pid)
 	return false;
 }
 
+/* Only the request sizes are needed here. Zero denotes an invalid size. */
+static size_t binder_request_size(size_t data_size, size_t offsets_size,
+				  size_t extra_buffers_size)
+{
+	size_t size, data_offsets_size;
+
+	data_offsets_size = ALIGN(data_size, sizeof(void *)) +
+		ALIGN(offsets_size, sizeof(void *));
+	if (data_offsets_size < data_size || data_offsets_size < offsets_size)
+		return 0;
+
+	size = data_offsets_size + ALIGN(extra_buffers_size, sizeof(void *));
+	if (size < data_offsets_size || size < extra_buffers_size)
+		return 0;
+
+	/* Pad zero-length buffers so they get unique addresses. */
+	return max(size, sizeof(void *));
+}
+
 static struct binder_buffer *binder_alloc_new_buf_locked(
 				struct binder_alloc *alloc,
+				size_t size,
 				size_t data_size,
 				size_t offsets_size,
 				size_t extra_buffers_size,
@@ -395,7 +415,6 @@ static struct binder_buffer *binder_alloc_new_buf_locked(
 	struct rb_node *best_fit = NULL;
 	void __user *has_page_addr;
 	void __user *end_page_addr;
-	size_t size, data_offsets_size;
 	int ret;
 
 	if (!binder_alloc_get_vma(alloc)) {
@@ -405,24 +424,12 @@ static struct binder_buffer *binder_alloc_new_buf_locked(
 		return ERR_PTR(-ESRCH);
 	}
 
-	data_offsets_size = ALIGN(data_size, sizeof(void *)) +
-		ALIGN(offsets_size, sizeof(void *));
-
-	if (data_offsets_size < data_size || data_offsets_size < offsets_size) {
+	if (!size) {
 		binder_alloc_debug(BINDER_DEBUG_BUFFER_ALLOC,
-				"%d: got transaction with invalid size %zd-%zd\n",
-				alloc->pid, data_size, offsets_size);
+				   "%d: invalid buffer sizes %zu/%zu/%zu\n",
+				   alloc->pid, data_size, offsets_size, extra_buffers_size);
 		return ERR_PTR(-EINVAL);
 	}
-	size = data_offsets_size + ALIGN(extra_buffers_size, sizeof(void *));
-	if (size < data_offsets_size || size < extra_buffers_size) {
-		binder_alloc_debug(BINDER_DEBUG_BUFFER_ALLOC,
-				"%d: got transaction with invalid extra_buffers_size %zd\n",
-				alloc->pid, extra_buffers_size);
-		return ERR_PTR(-EINVAL);
-	}
-	/* Pad 0-size buffers so they get assigned unique addresses */
-	size = max(size, sizeof(void *));
 
 	trace_android_vh_binder_alloc_new_buf_locked(size, alloc, is_async);
 	if (is_async &&
@@ -582,9 +589,10 @@ struct binder_buffer *binder_alloc_new_buf(struct binder_alloc *alloc,
 					   int pid)
 {
 	struct binder_buffer *buffer;
+	size_t size = binder_request_size(data_size, offsets_size, extra_buffers_size);
 
 	mutex_lock(&alloc->mutex);
-	buffer = binder_alloc_new_buf_locked(alloc, data_size, offsets_size,
+	buffer = binder_alloc_new_buf_locked(alloc, size, data_size, offsets_size,
 					     extra_buffers_size, is_async, pid);
 	mutex_unlock(&alloc->mutex);
 	return buffer;
@@ -1305,4 +1313,3 @@ int binder_alloc_copy_from_buffer(struct binder_alloc *alloc,
 	return binder_alloc_do_buffer_copy(alloc, false, buffer, buffer_offset,
 					   dest, bytes);
 }
-
