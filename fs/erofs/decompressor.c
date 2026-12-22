@@ -7,6 +7,7 @@
 #include "compress.h"
 #include <linux/module.h>
 #include <linux/lz4.h>
+#include <linux/string.h>
 
 #ifndef LZ4_DISTANCE_MAX	/* history window size */
 #define LZ4_DISTANCE_MAX 65535	/* set to maximum value by default */
@@ -209,11 +210,14 @@ static int z_erofs_lz4_decompress(struct z_erofs_decompress_req *rq, u8 *dst)
 
 	/* decompression inplace is only safe when 0padding is enabled */
 	if (erofs_sb_has_lz4_0padding(EROFS_SB(rq->sb))) {
-		support_0padding = true;
+		unsigned int limit = min_t(unsigned int, rq->inputsize, PAGE_SIZE);
+		u8 *start;
 
-		while (!headpage[inputmargin & ~PAGE_MASK])
-			if (!(++inputmargin & ~PAGE_MASK))
-				break;
+		support_0padding = true;
+		if (limit && !headpage[0]) {
+			start = memchr_inv(headpage, 0, limit);
+			inputmargin = start ? start - headpage : limit;
+		}
 
 		if (inputmargin >= rq->inputsize) {
 			kunmap_atomic(headpage);
@@ -411,4 +415,3 @@ int z_erofs_decompress(struct z_erofs_decompress_req *rq,
 		return z_erofs_shifted_transform(rq, pagepool);
 	return z_erofs_decompress_generic(rq, pagepool);
 }
-
