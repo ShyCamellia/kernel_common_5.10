@@ -19,16 +19,19 @@ EXPORT_SYMBOL(__init_swait_queue_head);
  * If for some reason it would return 0, that means the previously waiting
  * task is already running, so it will observe condition true (or has already).
  */
-void swake_up_locked(struct swait_queue_head *q)
+static inline void swake_up_first(struct swait_queue_head *q)
 {
 	struct swait_queue *curr;
-
-	if (list_empty(&q->task_list))
-		return;
 
 	curr = list_first_entry(&q->task_list, typeof(*curr), task_list);
 	wake_up_process(curr->task);
 	list_del_init(&curr->task_list);
+}
+
+void swake_up_locked(struct swait_queue_head *q)
+{
+	if (!list_empty(&q->task_list))
+		swake_up_first(q);
 }
 EXPORT_SYMBOL(swake_up_locked);
 
@@ -42,7 +45,7 @@ EXPORT_SYMBOL(swake_up_locked);
 void swake_up_all_locked(struct swait_queue_head *q)
 {
 	while (!list_empty(&q->task_list))
-		swake_up_locked(q);
+		swake_up_first(q);
 }
 
 void swake_up_one(struct swait_queue_head *q)
