@@ -1126,6 +1126,10 @@ void release_pages(struct page **pages, int nr)
 	if (locked_pgdat)
 		spin_unlock_irqrestore(&locked_pgdat->lru_lock, flags);
 
+	/* A batch of references need not release any base pages. */
+	if (list_empty(&pages_to_free))
+		return;
+
 	mem_cgroup_uncharge_list(&pages_to_free);
 	free_unref_page_list(&pages_to_free);
 }
