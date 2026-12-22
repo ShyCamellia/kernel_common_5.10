@@ -312,8 +312,11 @@ struct f2fs_dir_entry *f2fs_find_target_dentry(const struct f2fs_dentry_ptr *d,
 		*max_slots = 0;
 	while (bit_pos < d->max) {
 		if (!test_bit_le(bit_pos, d->bitmap)) {
-			bit_pos++;
-			max_len++;
+			unsigned long next = find_next_bit_le(d->bitmap, d->max,
+							      bit_pos + 1);
+
+			max_len += next - bit_pos;
+			bit_pos = next;
 			continue;
 		}
 
