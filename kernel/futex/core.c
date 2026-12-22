@@ -1605,7 +1605,7 @@ futex_wake(u32 __user *uaddr, unsigned int flags, int nr_wake, u32 bitset)
 	union futex_key key = FUTEX_KEY_INIT;
 	int ret;
 	int target_nr;
-	DEFINE_WAKE_Q(wake_q);
+	struct wake_q_head wake_q;
 
 	if (!bitset)
 		return -EINVAL;
@@ -1620,6 +1620,7 @@ futex_wake(u32 __user *uaddr, unsigned int flags, int nr_wake, u32 bitset)
 	if (!hb_waiters_pending(hb))
 		return ret;
 
+	wake_q_init(&wake_q);
 	spin_lock(&hb->lock);
 
 	trace_android_vh_futex_wake_traverse_plist(&hb->chain, &target_nr, key, bitset);
