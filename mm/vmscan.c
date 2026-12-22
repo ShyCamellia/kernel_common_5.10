@@ -1773,21 +1773,17 @@ static __always_inline void update_lru_sizes(struct lruvec *lruvec,
  * for current allocation context. Kswapd can not be enrolled as it can not
  * distinguish this scenario by using sc->gfp_mask = GFP_KERNEL
  */
-static bool skip_cma(struct page *page, struct scan_control *sc)
+static bool skip_cma_for_scan(struct scan_control *sc)
 {
-
 #ifdef CONFIG_CONT_PTE_HUGEPAGE
-	return !current_is_kswapd() && sc->priority >= DEF_PRIORITY - 2 &&
-			gfp_migratetype(sc->gfp_mask) != MIGRATE_MOVABLE &&
-			get_pageblock_migratetype(page) == MIGRATE_CMA;
-#else
-	return !current_is_kswapd() &&
-			gfp_migratetype(sc->gfp_mask) != MIGRATE_MOVABLE &&
-			get_pageblock_migratetype(page) == MIGRATE_CMA;
+	if (sc->priority < DEF_PRIORITY - 2)
+		return false;
 #endif
+	return !current_is_kswapd() &&
+		gfp_migratetype(sc->gfp_mask) != MIGRATE_MOVABLE;
 }
 #else
-static bool skip_cma(struct page *page, struct scan_control *sc)
+static bool skip_cma_for_scan(struct scan_control *sc)
 {
 	return false;
 }
@@ -1825,6 +1821,7 @@ static unsigned long isolate_lru_pages(unsigned long nr_to_scan,
 	unsigned long scan, total_scan, nr_pages;
 	LIST_HEAD(pages_skipped);
 	isolate_mode_t mode = (sc->may_unmap ? 0 : ISOLATE_UNMAPPED);
+	const bool skip_cma = skip_cma_for_scan(sc);
 #if defined(CONFIG_CONT_PTE_HUGEPAGE) && CONFIG_CONT_PTE_HUGEPAGE_LRU
 	bool chp_reclaim = !!(sc->gfp_mask & POOL_USER_ALLOC_MASK);
 #endif
@@ -1833,6 +1830,7 @@ static unsigned long isolate_lru_pages(unsigned long nr_to_scan,
 	scan = 0;
 	while (scan < nr_to_scan && !list_empty(src)) {
 		struct page *page;
+		int zid;
 
 		page = lru_to_page(src);
 		prefetchw_prev_lru_page(page, src, flags);
@@ -1857,10 +1855,11 @@ static unsigned long isolate_lru_pages(unsigned long nr_to_scan,
 
 		CHP_BUG_ON(chp_reclaim && sc->order != HPAGE_CONT_PTE_ORDER);
 #endif
-		if (page_zonenum(page) > sc->reclaim_idx ||
-				skip_cma(page, sc)) {
+		zid = page_zonenum(page);
+		if (zid > sc->reclaim_idx ||
+		    (skip_cma && is_migrate_cma_page(page))) {
 			list_move(&page->lru, &pages_skipped);
-			nr_skipped[page_zonenum(page)] += nr_pages;
+			nr_skipped[zid] += nr_pages;
 			continue;
 		}
 
@@ -1878,7 +1877,7 @@ static unsigned long isolate_lru_pages(unsigned long nr_to_scan,
 		switch (__isolate_lru_page(page, mode)) {
 		case 0:
 			nr_taken += nr_pages;
-			nr_zone_taken[page_zonenum(page)] += nr_pages;
+			nr_zone_taken[zid] += nr_pages;
 			trace_android_vh_del_page_from_lrulist(page, false, lru);
 			list_move(&page->lru, dst);
 			break;
