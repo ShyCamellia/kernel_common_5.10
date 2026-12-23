@@ -712,8 +712,9 @@ static struct pool_workqueue *get_work_pwq(struct work_struct *work)
 }
 
 /**
- * get_work_pool - return the worker_pool a given work was associated with
+ * get_work_pool_hint - return the worker_pool a given work was associated with
  * @work: the work item of interest
+ * @hint: permanent per-CPU pool to check before the IDR, or NULL
  *
  * Pools are created and destroyed under wq_pool_mutex, and allows read
  * access under RCU read lock.  As such, this function should be
@@ -726,7 +727,8 @@ static struct pool_workqueue *get_work_pwq(struct work_struct *work)
  *
  * Return: The worker_pool @work was last associated with.  %NULL if none.
  */
-static struct worker_pool *get_work_pool(struct work_struct *work)
+static struct worker_pool *get_work_pool_hint(struct work_struct *work,
+					      struct worker_pool *hint)
 {
 	unsigned long data = atomic_long_read(&work->data);
 	int pool_id;
@@ -740,7 +742,16 @@ static struct worker_pool *get_work_pool(struct work_struct *work)
 	if (pool_id == WORK_OFFQ_POOL_NONE)
 		return NULL;
 
+	/* A bound pool keeps its ID for the lifetime of the system. */
+	if (hint && hint->id == pool_id)
+		return hint;
+
 	return idr_find(&worker_pool_idr, pool_id);
+}
+
+static struct worker_pool *get_work_pool(struct work_struct *work)
+{
+	return get_work_pool_hint(work, NULL);
 }
 
 /**
@@ -1465,7 +1476,8 @@ retry:
 	 * running there, in which case the work needs to be queued on that
 	 * pool to guarantee non-reentrancy.
 	 */
-	last_pool = get_work_pool(work);
+	last_pool = get_work_pool_hint(work, (wq->flags & WQ_UNBOUND) ?
+				       NULL : pwq->pool);
 	if (last_pool && last_pool != pwq->pool) {
 		struct worker *worker;
 
