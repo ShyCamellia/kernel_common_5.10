@@ -26,5 +26,5 @@ python3 ci/platform/manifest.py links /absolute/platform/kernel_platform/common 
 
 `manifest.py` 不会下载、改写或推送任何源码；它只生成锁定清单、检查 checkout SHA 和验证链接。
 
-工作流同步锁定平台后才替换 `kernel_platform/common`。因此检查报告会明确标记 common 为
-`replaced-by-selected-kernel`，其余 modules、平台源码和工具项目必须与锁定 SHA 一致。
+工作流先验证同步出来的全部项目 SHA，再将锁定平台中的 upstream common 移到 runner 临时目录，
+把本次选择的 ShiYi checkout 放回 `kernel_platform/common`。modules、平台源码和工具项目保持原位并继续按锁定 SHA 验证。
