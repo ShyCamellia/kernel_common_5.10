@@ -1,0 +1,14 @@
+# Perf7 Root baseline sample
+
+Kernel: 5.10.276-o-gdc52a5ff1299
+Branch baseline: EXP/Ace2V / Build1
+Read-only Root sample; not a benchmark result.
+
+/proc/pressure/memory: some avg10=0.69 avg60=0.31 avg300=0.10; full avg10=0.00 avg60=0.00 avg300=0.00
+/proc/pressure/io: some avg10=1.48 avg60=0.63 avg300=0.16; full avg10=0.34 avg60=0.13 avg300=0.03
+/proc/pressure/cpu: some avg10=39.17 avg60=32.49 avg300=26.34
+vmstat: pswpin=3409364 pswpout=4822989 allocstall_normal=88 pgmajfault=3504839 pgsteal_kswapd=1343859 pgscan_kswapd=2418404
+zram mm_stat: original=2530230272 compressed=806698730 allocated=920244224
+HybridSwap: zram_stored_pages=2285584 KiB zram_stored_size=787791 KiB zram_chp_stored_pages=0 KiB
+
+These counters are cumulative or short-window readings. They are a baseline reference only, not evidence of a performance gain.
