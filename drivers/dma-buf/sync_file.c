@@ -5,6 +5,8 @@
  * Copyright (C) 2012 Google, Inc.
  */
 
+#include <linux/dma-fence-array.h>
+#include <linux/dma-fence-chain.h>
 #include <linux/dma-fence-unwrap.h>
 #include <linux/export.h>
 #include <linux/file.h>
@@ -292,13 +294,32 @@ static long sync_file_ioctl_fence_info(struct sync_file *sync_file,
 	unsigned int num_fences;
 	struct dma_fence *fence;
 	int ret;
-	__u32 size;
+	size_t size;
 
 	if (copy_from_user(&info, (void __user *)arg, sizeof(info)))
 		return -EFAULT;
 
 	if (info.flags || info.pad)
 		return -EINVAL;
+
+	/* The sync file holds a reference to the leaf for the whole ioctl. */
+	fence = sync_file->fence;
+	if (!dma_fence_is_array(fence) && !to_dma_fence_chain(fence)) {
+		struct sync_fence_info single;
+
+		num_fences = 1;
+		if (!info.num_fences) {
+			info.status = dma_fence_get_status(fence);
+			goto no_fences;
+		}
+		/* Userspace receives the entire record, including name tails. */
+		memset(&single, 0, sizeof(single));
+		info.status = sync_fill_fence_info(fence, &single);
+		if (copy_to_user(u64_to_user_ptr(info.sync_fence_info),
+				 &single, sizeof(single)))
+			return -EFAULT;
+		goto no_fences;
+	}
 
 	num_fences = 0;
 	dma_fence_unwrap_for_each(fence, &iter, sync_file->fence)
@@ -321,7 +342,7 @@ static long sync_file_ioctl_fence_info(struct sync_file *sync_file,
 		return -EINVAL;
 
 	size = num_fences * sizeof(*fence_info);
-	fence_info = kzalloc(size, GFP_KERNEL);
+	fence_info = kcalloc(num_fences, sizeof(*fence_info), GFP_KERNEL);
 	if (!fence_info)
 		return -ENOMEM;
 
