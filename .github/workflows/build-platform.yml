@@ -17,9 +17,30 @@ on:
           - ak3
           - kernel-image
           - both
+      profile:
+        description: Build profile (debug produces symbols only, no AK3)
+        type: choice
+        default: standard
+        options:
+          - standard
+          - experimental
+          - debug
+      baseline_run:
+        description: Optional successful Build1 run ID for comparison
+        type: string
+        required: false
+      audit_upstream:
+        description: Check for upstream revisions without changing locked inputs
+        type: boolean
+        default: false
+      cold:
+        description: Skip compiler output cache
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 # Supersede stale pushes, never cancel a manually requested build.
 concurrency:
@@ -38,19 +59,44 @@ jobs:
     env:
       CCACHE_DIR: /home/runner/.ccache
       CCACHE_MAXSIZE: 2G
-      CCACHE_COMPILERCHECK: string:zyc-clang-12.0.1-20230207
+      CCACHE_COMPILERCHECK: content
+      CLANG_SHA: 2453486456a5ddbed677bccb1dba70a04cbd3c7dfe8947dcb9a83525a20a4adf
+      PLATFORM: ${{ github.workspace }}/platform
+      COMMON: ${{ github.workspace }}/platform/kernel_platform/common
+      REPORT: ${{ github.workspace }}/build-report
       AK3_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
+      PROFILE: ${{ inputs.profile || 'standard' }}
     steps:
       - name: Identify build
         run: |
           label=$(printf '%s' "$GITHUB_REF_NAME" | LC_ALL=C tr -c 'A-Za-z0-9._-' '-')
-          printf 'BUILD_LABEL=%s\n' "${label:0:64}" >> "$GITHUB_ENV"
+          printf 'BUILD_LABEL=%s-%s\n' "${label:0:64}" "$PROFILE" >> "$GITHUB_ENV"
+          mkdir -p "$REPORT"
+          printf '%s\n' "$GITHUB_SHA" > "$REPORT/common.sha"
 
       - name: Checkout selected kernel commit
         uses: actions/checkout@v5
         with:
           path: kernel_src
           persist-credentials: false
+
+      - name: Check build contracts
+        working-directory: kernel_src
+        run: python3 -B ci/tests.py
+
+      - name: Get selected baseline evidence
+        if: inputs.baseline_run != ''
+        uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.baseline_run }}
+          pattern: Evidence-*
+          path: baseline
+          merge-multiple: true
+
+      - name: Compare upstream tips (informational)
+        if: inputs.audit_upstream
+        run: python3 kernel_src/ci/platform/manifest.py audit | tee "$REPORT/upstream.txt"
 
       - name: Free disk space
         run: |
@@ -63,6 +109,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y git curl python3 build-essential bc bison flex libssl-dev libelf-dev ccache
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/repo" https://storage.googleapis.com/git-repo-downloads/repo
+          sha256sum "$RUNNER_TEMP/repo" > "$REPORT/repo-launcher.sha256"
           chmod +x "$RUNNER_TEMP/repo"
 
           # Clang 12's ld.lld needs the libxml2 and ICU 74 runtime libraries.
@@ -77,83 +124,33 @@ jobs:
           cp -a extracted/usr/lib/*/lib*.so.* lib/
           printf 'CLANG_RUNTIME_LIB=%s/lib\n' "$runtime_dir" >> "$GITHUB_ENV"
 
-      - name: Sync Ace 2 platform
-        run: |
-          export PATH="$RUNNER_TEMP:$PATH"
-          mkdir platform
-          cd platform
-          repo init -u https://github.com/Numbersf/kernel_manifest \
-            -b oneplus/sm8475 -m oneplus_ace2_b.xml --no-tags --depth=1
-          python3 "$GITHUB_WORKSPACE/kernel_src/ci/platform/manifest.py" \
-            generate "$RUNNER_TEMP/shiyi-locked.xml"
-          cp "$RUNNER_TEMP/shiyi-locked.xml" .repo/manifests/shiyi-locked.xml
-          repo init -m shiyi-locked.xml --no-repo-verify
-          repo sync -j8 -c --no-tags --no-clone-bundle --retry-fetches=3
-          mkdir -p "$GITHUB_WORKSPACE/build-report"
-          python3 "$GITHUB_WORKSPACE/kernel_src/ci/platform/manifest.py" verify "$GITHUB_WORKSPACE/platform" \
-            > "$GITHUB_WORKSPACE/build-report/platform-checkout.txt"
+      - name: Sync locked platform and check external links
+        run: bash kernel_src/ci/scripts/stage.sh sync bash kernel_src/ci/scripts/sync.sh
 
-      - name: Replace platform common with selected checkout
-        run: |
-          rm -rf platform/kernel_platform/common
-          mv kernel_src platform/kernel_platform/common
-
-      - name: Verify locked platform and external links
-        run: |
-          python3 "$GITHUB_WORKSPACE/platform/kernel_platform/common/ci/platform/manifest.py" links \
-            "$GITHUB_WORKSPACE/platform/kernel_platform/common" "$GITHUB_WORKSPACE/platform"
-          REPORT="$GITHUB_WORKSPACE/build-report" python3 \
-            "$GITHUB_WORKSPACE/platform/kernel_platform/common/ci/profiles/apply.py" prepare
+      - name: Cache Clang archive
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/clang.tar.gz
+          key: clang-${{ runner.arch }}-${{ env.CLANG_SHA }}
 
       - name: Cache compiler outputs
+        if: ${{ !inputs.cold }}
         uses: actions/cache@v5
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-${{ runner.arch }}-clang12-20230207-${{ github.sha }}
-          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-clang12-20230207-
+          key: cc-${{ runner.arch }}-${{ env.CLANG_SHA }}-${{ env.PROFILE }}-${{ hashFiles('build-report/platform.xml') }}-${{ github.sha }}
+          restore-keys: cc-${{ runner.arch }}-${{ env.CLANG_SHA }}-${{ env.PROFILE }}-${{ hashFiles('build-report/platform.xml') }}-
 
       - name: Install Clang 12
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/clang.tar.gz" \
-            https://github.com/ZyCromerZ/Clang/releases/download/12.0.1-20230207-release/Clang-12.0.1-20230207.tar.gz
-          mkdir "$RUNNER_TEMP/clang"
-          tar -xzf "$RUNNER_TEMP/clang.tar.gz" -C "$RUNNER_TEMP/clang"
-          echo "$RUNNER_TEMP/clang/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/clang/bin/clang" --version
-          LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-            "$RUNNER_TEMP/clang/bin/ld.lld" --version
+        run: bash "$COMMON/ci/scripts/stage.sh" toolchain bash "$COMMON/ci/scripts/toolchain.sh"
 
       - name: Build ARM64 kernel Image
-        working-directory: platform/kernel_platform/common
-        run: |
-          export LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          build_args=(ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu-
-            'CC=ccache clang' 'HOSTCC=ccache clang' 'HOSTCXX=ccache clang++')
-          make "${build_args[@]}" gki_defconfig
-          REPORT="$GITHUB_WORKSPACE/build-report" COMMON="$PWD" python3 "$GITHUB_WORKSPACE/ci/profiles/apply.py" verify
-          make "${build_args[@]}" -j"$(nproc)" Image
-          test -s arch/arm64/boot/Image
-          test -s vmlinux
-          test -s System.map
-          printf 'KERNEL_VERSION=%s\n' "$(make -s kernelversion)" >> "$GITHUB_ENV"
-          REPORT="$GITHUB_WORKSPACE/build-report" COMMON="$PWD" python3 "$GITHUB_WORKSPACE/ci/inspector/inspect.py"
-
-      - name: Record build provenance
-        working-directory: platform/kernel_platform/common
-        run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          {
-            echo '### ShiYi Kernel'
-            echo '```text'
-            printf 'Build: %s / Linux %s\nCommit: %s\n' "$BUILD_LABEL" "$KERNEL_VERSION" "$GITHUB_SHA"
-            clang --version
-            sha256sum arch/arm64/boot/Image .config
-            ccache --show-stats
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          BASELINE: ${{ inputs.baseline_run && format('{0}/baseline', github.workspace) || '' }}
+        run: bash "$COMMON/ci/scripts/stage.sh" build bash "$COMMON/ci/scripts/build.sh"
 
       - name: Upload kernel image and symbols
-        if: inputs.artifact == 'kernel-image' || inputs.artifact == 'both'
+        if: env.PROFILE == 'debug' || inputs.artifact == 'kernel-image' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
           name: Image-${{ env.BUILD_LABEL }}-${{ env.KERNEL_VERSION }}-${{ github.sha }}
@@ -162,35 +159,32 @@ jobs:
             platform/kernel_platform/common/vmlinux
             platform/kernel_platform/common/System.map
             platform/kernel_platform/common/.config
-            build-report/
           include-hidden-files: true
           if-no-files-found: error
 
       - name: Package AnyKernel3
-        if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
-        run: |
-          git init -q anykernel3
-          git -C anykernel3 fetch --depth=1 https://github.com/osm0sis/AnyKernel3.git "$AK3_COMMIT"
-          git -C anykernel3 checkout --detach FETCH_HEAD
-          cp platform/kernel_platform/common/arch/arm64/boot/Image anykernel3/Image
-          sed -i \
-            -e "s|^kernel.string=.*|kernel.string=kernel_common_5.10 (Linux $KERNEL_VERSION)|" \
-            -e 's|^do.devicecheck=.*|do.devicecheck=0|' \
-            -e 's|^device.name1=.*|device.name1=PHK110|' \
-            -e 's|^BLOCK=.*|BLOCK=boot;|' \
-            -e 's|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=auto;|' \
-            anykernel3/anykernel.sh
-          bash -n anykernel3/anykernel.sh
-          grep -Fxq 'BLOCK=boot;' anykernel3/anykernel.sh
-          grep -Fxq 'IS_SLOT_DEVICE=auto;' anykernel3/anykernel.sh
-          cmp platform/kernel_platform/common/arch/arm64/boot/Image anykernel3/Image
-          test -s anykernel3/META-INF/com/google/android/update-binary
-          printf 'AK3 base: `%s` · Device check **disabled**; verify compatibility before flashing.\n' "$AK3_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+        if: env.PROFILE != 'debug' && inputs.artifact != 'kernel-image'
+        run: bash "$COMMON/ci/scripts/stage.sh" package bash "$COMMON/ci/scripts/package.sh"
 
       - name: Upload AnyKernel3
-        if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
+        id: ak3
+        if: env.PROFILE != 'debug' && inputs.artifact != 'kernel-image'
         uses: actions/upload-artifact@v7
         with:
           name: AK3-${{ env.BUILD_LABEL }}-${{ env.KERNEL_VERSION }}-${{ github.sha }}
           path: anykernel3/
           if-no-files-found: error
+
+      - name: Record AK3 archive digest
+        if: steps.ak3.outcome == 'success'
+        env:
+          DIGEST: ${{ steps.ak3.outputs.artifact-digest }}
+        run: printf '%s\n' "$DIGEST" > "$REPORT/ak3-artifact.sha256"
+
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Evidence-${{ env.BUILD_LABEL }}-${{ github.sha }}
+          path: build-report/
+          if-no-files-found: warn

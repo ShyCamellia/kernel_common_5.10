@@ -41,7 +41,7 @@ def audit(tree):
     urls = {r.get('name'): r.get('fetch') for r in tree.findall('remote')}
     targets = [('https://github.com/Numbersf/kernel_manifest', 'refs/heads/oneplus/sm8475',
                 json.loads((HERE / 'sources.json').read_text())['manifest'])]
-    targets += [(urls[p.get('remote')] + '/' + p.get('name'), p.get('upstream'),
+    targets += [(urls[p.get('remote', tree.find('default').get('remote'))] + '/' + p.get('name'), p.get('upstream'),
                  p.get('revision')) for p in tree.findall('project')]
     for url, ref, old in targets:
         try:
@@ -79,11 +79,6 @@ if __name__ == '__main__':
         audit(tree)
     elif mode == 'verify':
         for p in tree.findall('project'):
-            # The workflow intentionally replaces this project with the
-            # selected ShiYi checkout after syncing the locked platform.
-            if path(p) == 'kernel_platform/common':
-                print(path(p), 'replaced-by-selected-kernel')
-                continue
             root = (Path(sys.argv[2]) / path(p)).resolve()
             top, sha = subprocess.check_output(['git', '-C', root, 'rev-parse',
                                                 '--show-toplevel', 'HEAD'], text=True).splitlines()

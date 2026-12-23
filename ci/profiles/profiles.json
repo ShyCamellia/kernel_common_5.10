@@ -1,1 +1,5 @@
-{"standard":{"description":"已验证的默认构建，不改配置","fragment":[]},"experimental":{"description":"仅供实验，必须显式配置片段","fragment":[]},"debug":{"description":"调试构建，不用于刷机","fragment":[]}}
+{
+  "standard": {"features": [], "patches": []},
+  "experimental": {"features": [], "patches": []},
+  "debug": {"features": ["symbols"], "patches": []}
+}

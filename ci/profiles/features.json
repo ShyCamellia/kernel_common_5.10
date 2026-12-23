@@ -1,0 +1,5 @@
+{
+  "symbols": {"config": {"CONFIG_DEBUG_INFO": "y"}},
+  "bbr": {"requires": ["congestion-control"], "config": {"CONFIG_TCP_CONG_BBR": "y"}},
+  "congestion-control": {"config": {"CONFIG_TCP_CONG_ADVANCED": "y"}}
+}
