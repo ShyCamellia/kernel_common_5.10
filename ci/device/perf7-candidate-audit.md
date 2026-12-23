@@ -29,6 +29,12 @@
 
 本轮**不强行提交内核代码**。可直接应用的 F2FS 补丁已经存在，readahead 和 reclaim 热路径也已有专门改动；再添加一个没有基准数据的条件判断，只会增加回归面而不会提高质量。Perf7 下一批转向有独立观测指标的 Common-only Binder/Futex 或内存分配路径，并保持单个主题、单个可回退提交。
 
+## 首个代码候选：swap-in CMA
+
+在完成上述审计后，本分支加入了一个独立的两行实验：`mm/memory.c` 的 swap-in 分配和 swap-in readahead 都增加 `__GFP_CMA`。该改动来自 Android Common 的同类补丁，目标是设备内存压力下仍允许从 CMA 区域取得可移动 swap-in 页面；它不改 ZRAM 算法、HybridSwap 模块、启动脚本或 KMI 接口。
+
+该改动仅存在于 `EXP/Ace2V-Perf7`，已通过 checkpatch、7 项离线构建测试、发布检查和工作流静态检查。必须完成 Actions 编译、真机开机以及前后 `perf7-benchmark.sh` 对照后，才可能合入 `EXP/Ace2V`。如果出现开机、内存压力、图形或长期稳定性回归，直接丢弃该单独提交。
+
 ## Binder/Futex 复核
 
 - 当前 Binder allocator 已使用 `kvcalloc()` 分配页指针数组，不能重复移植 Android Common 的同名 OOM 补丁。
