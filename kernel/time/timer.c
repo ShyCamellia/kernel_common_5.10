@@ -46,6 +46,7 @@
 #include <linux/random.h>
 #include <linux/sysctl.h>
 #include <linux/bitmap.h>
+#include <linux/bitops.h>
 
 #include <linux/uaccess.h>
 #include <asm/unistd.h>
@@ -1557,6 +1558,14 @@ static int collect_expired_timers(struct timer_base *base,
 static int next_pending_bucket(struct timer_base *base, unsigned offset,
 			       unsigned clk)
 {
+#if BITS_PER_LONG == LVL_SIZE
+	/* Each level occupies one aligned word. Rotate the origin to bit 0. */
+	unsigned long pending = base->pending_map[offset / LVL_SIZE];
+
+	if (!pending)
+		return -1;
+	return __ffs(ror64(pending, clk));
+#else
 	unsigned pos, start = offset + clk;
 	unsigned end = offset + LVL_SIZE;
 
@@ -1566,6 +1575,7 @@ static int next_pending_bucket(struct timer_base *base, unsigned offset,
 
 	pos = find_next_bit(base->pending_map, start, offset);
 	return pos < start ? pos + LVL_SIZE - start : -1;
+#endif
 }
 
 /*
