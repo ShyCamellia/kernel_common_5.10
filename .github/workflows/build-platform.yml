@@ -6,6 +6,7 @@ on:
     branches:
       - EXP/Ace2V
       - 'EXP/Ace2V-Perf[0-9]+'
+      - 'EXP/Ace2V-Build[0-9]+'
   workflow_dispatch:
     inputs:
       artifact:
@@ -83,12 +84,26 @@ jobs:
           cd platform
           repo init -u https://github.com/Numbersf/kernel_manifest \
             -b oneplus/sm8475 -m oneplus_ace2_b.xml --no-tags --depth=1
+          python3 "$GITHUB_WORKSPACE/kernel_src/ci/platform/manifest.py" \
+            generate "$RUNNER_TEMP/shiyi-locked.xml"
+          cp "$RUNNER_TEMP/shiyi-locked.xml" .repo/manifests/shiyi-locked.xml
+          repo init -m shiyi-locked.xml --no-repo-verify
           repo sync -j8 -c --no-tags --no-clone-bundle --retry-fetches=3
+          mkdir -p "$GITHUB_WORKSPACE/build-report"
+          python3 "$GITHUB_WORKSPACE/kernel_src/ci/platform/manifest.py" verify "$GITHUB_WORKSPACE/platform" \
+            > "$GITHUB_WORKSPACE/build-report/platform-checkout.txt"
 
       - name: Replace platform common with selected checkout
         run: |
           rm -rf platform/kernel_platform/common
           mv kernel_src platform/kernel_platform/common
+
+      - name: Verify locked platform and external links
+        run: |
+          python3 "$GITHUB_WORKSPACE/platform/kernel_platform/common/ci/platform/manifest.py" links \
+            "$GITHUB_WORKSPACE/platform/kernel_platform/common" "$GITHUB_WORKSPACE/platform"
+          REPORT="$GITHUB_WORKSPACE/build-report" python3 \
+            "$GITHUB_WORKSPACE/platform/kernel_platform/common/ci/profiles/apply.py" prepare
 
       - name: Cache compiler outputs
         uses: actions/cache@v5
@@ -115,11 +130,13 @@ jobs:
           build_args=(ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu-
             'CC=ccache clang' 'HOSTCC=ccache clang' 'HOSTCXX=ccache clang++')
           make "${build_args[@]}" gki_defconfig
+          REPORT="$GITHUB_WORKSPACE/build-report" COMMON="$PWD" python3 "$GITHUB_WORKSPACE/ci/profiles/apply.py" verify
           make "${build_args[@]}" -j"$(nproc)" Image
           test -s arch/arm64/boot/Image
           test -s vmlinux
           test -s System.map
           printf 'KERNEL_VERSION=%s\n' "$(make -s kernelversion)" >> "$GITHUB_ENV"
+          REPORT="$GITHUB_WORKSPACE/build-report" COMMON="$PWD" python3 "$GITHUB_WORKSPACE/ci/inspector/inspect.py"
 
       - name: Record build provenance
         working-directory: platform/kernel_platform/common
@@ -145,6 +162,7 @@ jobs:
             platform/kernel_platform/common/vmlinux
             platform/kernel_platform/common/System.map
             platform/kernel_platform/common/.config
+            build-report/
           include-hidden-files: true
           if-no-files-found: error
 

@@ -1,0 +1,9 @@
+{
+  "kernel/prebuilts/build-tools": "10ab783184f77d3ea15bf666426a7138b0f62bfc",
+  "kernel_platform/external/dtc": "deb932d81061c472e8bb2648a409a456e6e84997",
+  "kernel_platform/kernel/prebuilts/mainline/arm64": "de12e10cfe8d67d5c0627069306fda939f52154a",
+  "kernel_platform/prebuilts/build-tools": "846214bd11004546cd3fc2590c73c628fcd6778c",
+  "kernel_platform/system/tools/mkbootimg": "08410f46318f3f301b96ed058466ab0dde0b050b",
+  "kernelplatform/prebuilts-master/clang/host/linux-x86": "0fc3d01a780023469b7acc18c56a9cf5099a6d6c",
+  "kernelplatform/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8": "c9f87ae369034b4942536a1c5bd62e4cd1d828e3"
+}
