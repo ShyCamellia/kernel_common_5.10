@@ -848,7 +848,7 @@ signed long
 dma_fence_wait_any_timeout(struct dma_fence **fences, uint32_t count,
 			   bool intr, signed long timeout, uint32_t *idx)
 {
-	struct default_wait_cb *cb;
+	struct default_wait_cb local_cb[2], *cb;
 	signed long ret = timeout;
 	unsigned i;
 
@@ -866,10 +866,12 @@ dma_fence_wait_any_timeout(struct dma_fence **fences, uint32_t count,
 		return 0;
 	}
 
-	cb = kcalloc(count, sizeof(struct default_wait_cb), GFP_KERNEL);
-	if (cb == NULL) {
-		ret = -ENOMEM;
-		goto err_free_cb;
+	if (count <= ARRAY_SIZE(local_cb)) {
+		cb = local_cb;
+	} else {
+		cb = kcalloc(count, sizeof(*cb), GFP_KERNEL);
+		if (!cb)
+			return -ENOMEM;
 	}
 
 	for (i = 0; i < count; ++i) {
@@ -906,8 +908,8 @@ fence_rm_cb:
 	while (i-- > 0)
 		dma_fence_remove_callback(fences[i], &cb[i].base);
 
-err_free_cb:
-	kfree(cb);
+	if (cb != local_cb)
+		kfree(cb);
 
 	return ret;
 }
