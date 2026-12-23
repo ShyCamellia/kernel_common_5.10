@@ -1,8 +1,11 @@
 name: build-platform
+run-name: ShiYi · ${{ github.ref_name }} · ${{ inputs.artifact || 'ak3' }} · ${{ github.event_name }}
 
 on:
   push:
-    branches: ['EXP/Ace2V-Perf6']
+    branches:
+      - EXP/Ace2V
+      - 'EXP/Ace2V-Perf[0-9]+'
   workflow_dispatch:
     inputs:
       artifact:
@@ -17,12 +20,18 @@ on:
 permissions:
   contents: read
 
+# Supersede stale pushes, never cancel a manually requested build.
+concurrency:
+  group: build-platform-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 defaults:
   run:
     shell: bash
 
 jobs:
   build:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -31,6 +40,11 @@ jobs:
       CCACHE_COMPILERCHECK: string:zyc-clang-12.0.1-20230207
       AK3_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
     steps:
+      - name: Identify build
+        run: |
+          label=$(printf '%s' "$GITHUB_REF_NAME" | LC_ALL=C tr -c 'A-Za-z0-9._-' '-')
+          printf 'BUILD_LABEL=%s\n' "${label:0:64}" >> "$GITHUB_ENV"
+
       - name: Checkout selected kernel commit
         uses: actions/checkout@v5
         with:
@@ -107,15 +121,31 @@ jobs:
           test -s System.map
           printf 'KERNEL_VERSION=%s\n' "$(make -s kernelversion)" >> "$GITHUB_ENV"
 
+      - name: Record build provenance
+        working-directory: platform/kernel_platform/common
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          {
+            echo '### ShiYi Kernel'
+            echo '```text'
+            printf 'Build: %s / Linux %s\nCommit: %s\n' "$BUILD_LABEL" "$KERNEL_VERSION" "$GITHUB_SHA"
+            clang --version
+            sha256sum arch/arm64/boot/Image .config
+            ccache --show-stats
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload kernel image and symbols
         if: inputs.artifact == 'kernel-image' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
-          name: kernel-image
+          name: Image-${{ env.BUILD_LABEL }}-${{ env.KERNEL_VERSION }}-${{ github.sha }}
           path: |
             platform/kernel_platform/common/arch/arm64/boot/Image
             platform/kernel_platform/common/vmlinux
             platform/kernel_platform/common/System.map
+            platform/kernel_platform/common/.config
+          include-hidden-files: true
           if-no-files-found: error
 
       - name: Package AnyKernel3
@@ -133,11 +163,16 @@ jobs:
             -e 's|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=auto;|' \
             anykernel3/anykernel.sh
           bash -n anykernel3/anykernel.sh
+          grep -Fxq 'BLOCK=boot;' anykernel3/anykernel.sh
+          grep -Fxq 'IS_SLOT_DEVICE=auto;' anykernel3/anykernel.sh
+          cmp platform/kernel_platform/common/arch/arm64/boot/Image anykernel3/Image
+          test -s anykernel3/META-INF/com/google/android/update-binary
+          printf 'AK3 base: `%s` · Device check **disabled**; verify compatibility before flashing.\n' "$AK3_COMMIT" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload AnyKernel3
         if: github.event_name == 'push' || inputs.artifact == 'ak3' || inputs.artifact == 'both'
         uses: actions/upload-artifact@v7
         with:
-          name: AK3-Perf6-${{ env.KERNEL_VERSION }}-${{ github.sha }}
+          name: AK3-${{ env.BUILD_LABEL }}-${{ env.KERNEL_VERSION }}-${{ github.sha }}
           path: anykernel3/
           if-no-files-found: error
