@@ -29,6 +29,13 @@
 
 本轮**不强行提交内核代码**。可直接应用的 F2FS 补丁已经存在，readahead 和 reclaim 热路径也已有专门改动；再添加一个没有基准数据的条件判断，只会增加回归面而不会提高质量。Perf7 下一批转向有独立观测指标的 Common-only Binder/Futex 或内存分配路径，并保持单个主题、单个可回退提交。
 
+## Binder/Futex 复核
+
+- 当前 Binder allocator 已使用 `kvcalloc()` 分配页指针数组，不能重复移植 Android Common 的同名 OOM 补丁。
+- 当前分支已包含 Binder 请求大小预计算、空闲大小复用、缓存页单遍处理等 Perf1/2 改动。
+- Android Common 后续的 `binder_alloc` mutex→spinlock 改动属于高争用锁语义变化；当前手机加载 OPlus Binder/调度模块，且该改动影响睡眠、页回收和 vendor hook 的交互。本轮不在没有 Binder benchmark 和真机回退包的情况下移植。
+- Futex 当前已包含延迟初始化 wake queue；继续改 wait/wake 锁路径需要 trace 对照，暂不堆叠微优化。
+
 ## 下一批实施标准
 
 下一批只接受满足以下条件的 Common-only 改动：
