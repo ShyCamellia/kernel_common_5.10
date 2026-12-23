@@ -83,7 +83,9 @@ static struct page *dmabuf_page_pool_fetch(struct dmabuf_page_pool *pool)
 {
 	struct page *page = NULL;
 
-	page = dmabuf_page_pool_remove(pool, POOL_HIGHPAGE);
+	/* PageHighMem() is always false without CONFIG_HIGHMEM. */
+	if (IS_ENABLED(CONFIG_HIGHMEM))
+		page = dmabuf_page_pool_remove(pool, POOL_HIGHPAGE);
 	if (!page)
 		page = dmabuf_page_pool_remove(pool, POOL_LOWPAGE);
 
@@ -194,7 +196,7 @@ static int dmabuf_page_pool_do_shrink(struct dmabuf_page_pool *pool, gfp_t gfp_m
 
 		/* Try to free low pages first */
 		page = dmabuf_page_pool_remove(pool, POOL_LOWPAGE);
-		if (!page)
+		if (!page && IS_ENABLED(CONFIG_HIGHMEM))
 			page = dmabuf_page_pool_remove(pool, POOL_HIGHPAGE);
 
 		if (!page)
