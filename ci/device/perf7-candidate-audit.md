@@ -23,6 +23,11 @@
 - Android Common 的 F2FS `skip GC if possible when checkpoint disabling` 补丁在当前树上无法直接应用，已保留为“待适配”而不是硬合入。
 - Android Common 的 readahead tuning hook 已经存在于当前树：`android_vh_ra_tuning_max_page`。设备模块可能通过它调整最大预读窗口。
 - 上游文献显示 readahead 变更可能造成 SquashFS/压缩文件系统性能回归，因此 Perf7 不采用全局固定预读窗口。
+- 进一步核对发现，当前 `fs/f2fs/super.c:f2fs_disable_checkpoint()` 已包含该补丁的核心逻辑：先调用 `f2fs_get_unusable_blocks()` / `f2fs_disable_cp_again()`，满足条件时跳过 GC。因此不能把它再次计入 Perf7 收益。
+
+## 本轮决定
+
+本轮**不强行提交内核代码**。可直接应用的 F2FS 补丁已经存在，readahead 和 reclaim 热路径也已有专门改动；再添加一个没有基准数据的条件判断，只会增加回归面而不会提高质量。Perf7 下一批转向有独立观测指标的 Common-only Binder/Futex 或内存分配路径，并保持单个主题、单个可回退提交。
 
 ## 下一批实施标准
 
