@@ -41,12 +41,28 @@ def patch_external(patches, platform):
         file = (HERE / patch['file']).resolve(strict=True)
         if not file.is_relative_to(HERE / 'patches'):
             raise ValueError('patch must live under profiles/patches')
-        if hashlib.sha256(file.read_bytes()).hexdigest() != patch['sha256']:
+        raw = file.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != patch['sha256']:
             raise ValueError(f'patch digest mismatch: {file.name}')
+        # --numstat can omit the source of a rename/copy. Require ordinary
+        # file changes, expressed as separate deletions and additions instead.
+        if re.search(rb'^(?:rename |copy |(?:new file |new |old |deleted file )mode (?:120000|160000))', raw, re.M):
+            raise ValueError('unsupported rename, copy, link or submodule patch')
         git = ['git', '-C', str(directory)]
         if subprocess.check_output(git + ['rev-parse', 'HEAD'], text=True).strip() != patch['base']:
             raise ValueError(f'patch base mismatch: {file.name}')
-        # Restrict patches to paths tracked by the chosen project, not nested checkouts.
+        # The modules project is the platform root. --index alone would allow
+        # adding a new file inside a nested Common or tools checkout.
+        stats = subprocess.check_output(git + ['apply', '--numstat', '-z', str(file)])
+        for record in stats.rstrip(b'\0').split(b'\0'):
+            name = record.split(b'\t', 2)[-1].decode()
+            relative = Path(name)
+            if not name or relative.is_absolute() or '..' in relative.parts:
+                raise ValueError(f'invalid patch path: {name!r}')
+            if patch['target'] == 'modules' and not relative.is_relative_to('vendor/oplus'):
+                raise ValueError(f'outside vendor/oplus: {name}')
+            if (directory / relative).resolve() != directory / relative:
+                raise ValueError(f'patch follows a symlink: {name}')
         subprocess.run(git + ['apply', '--check', '--index', str(file)], check=True)
         subprocess.run(git + ['apply', '--index', str(file)], check=True)
 

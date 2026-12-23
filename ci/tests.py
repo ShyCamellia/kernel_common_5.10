@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline fixtures. No kernel checkout, device, network or privileges needed."""
+import hashlib
 import json
 import os
 import runpy
@@ -44,6 +45,36 @@ class Contracts(unittest.TestCase):
             resolve(features, ['bbr'])
         with self.assertRaises(ValueError):
             resolve({'on': {'config': {'CONFIG_A': 'y'}}, 'off': {'config': {'CONFIG_A': 'n'}}}, ['on', 'off'])
+
+    def test_external_patch_boundary(self):
+        app = self.root / 'profiles'
+        shutil.copytree(CI / 'profiles', app)
+        patches = app / 'patches'
+        patches.mkdir(exist_ok=True)
+        apply = runpy.run_path(str(app / 'apply.py'))['patch_external']
+        git = ['git', '-C', self.platform]
+        subprocess.run(git + ['init', '-q'], check=True)
+        subprocess.run(git + ['-c', 'user.name=fixture', '-c', 'user.email=test@example.org',
+                              'commit', '-qm', 'fixture', '--allow-empty'], check=True)
+        base = subprocess.check_output(git + ['rev-parse', 'HEAD'], text=True).strip()
+
+        def patch(path):
+            file = patches / 'fixture.patch'
+            file.write_text(f'diff --git a/{path} b/{path}\nnew file mode 100644\n'
+                            f'--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+example\n')
+            return dict(target='modules', base=base, file='patches/fixture.patch',
+                        sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+
+        with self.assertRaisesRegex(ValueError, 'outside vendor'):
+            apply([patch('kernel_platform/common/unwanted')], self.platform)
+        self.assertFalse((self.common / 'unwanted').exists())
+        change = patch('vendor/oplus/kernel/test.c')
+        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+            apply([dict(change, sha256='0' * 64)], self.platform)
+        with self.assertRaisesRegex(ValueError, 'base mismatch'):
+            apply([dict(change, base='0' * 40)], self.platform)
+        apply([change], self.platform)
+        self.assertEqual((self.platform / 'vendor/oplus/kernel/test.c').read_text(), 'example\n')
 
     def test_relocated_build(self):
         source = self.root / 'kernel_src'
