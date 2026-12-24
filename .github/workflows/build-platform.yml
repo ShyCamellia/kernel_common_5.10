@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - EXP/Ace2V
-      - 'EXP/Ace2V-Perf[0-9]+'
+      - 'EXP/Ace2V-Perf[0-9]+(-R[0-9]+)?'
       - 'EXP/Ace2V-Build[0-9]+'
   workflow_dispatch:
     inputs:
