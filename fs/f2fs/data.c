@@ -2539,15 +2539,19 @@ static int f2fs_mpage_readpages(struct inode *inode,
 				if (ret)
 					goto set_error_page;
 			}
-			ret = f2fs_is_compressed_cluster(inode, page->index);
-			if (ret < 0)
-				goto set_error_page;
-			else if (!ret)
-				goto read_single_page;
 
-			ret = f2fs_init_compress_ctx(&cc);
-			if (ret)
-				goto set_error_page;
+			/* A nonempty context already owns this compressed cluster. */
+			if (cc.cluster_idx == NULL_CLUSTER) {
+				ret = f2fs_is_compressed_cluster(inode, page->index);
+				if (ret < 0)
+					goto set_error_page;
+				if (!ret)
+					goto read_single_page;
+
+				ret = f2fs_init_compress_ctx(&cc);
+				if (ret)
+					goto set_error_page;
+			}
 
 			f2fs_compress_ctx_add_page(&cc, page);
 
