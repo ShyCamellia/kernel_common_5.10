@@ -124,6 +124,10 @@ jobs:
           cp -a extracted/usr/lib/*/lib*.so.* lib/
           printf 'CLANG_RUNTIME_LIB=%s/lib\n' "$runtime_dir" >> "$GITHUB_ENV"
 
+      - name: Check block and filesystem helpers
+        working-directory: kernel_src
+        run: python3 -B ci/test_perf11.py -v
+
       - name: Sync locked platform and check external links
         run: bash kernel_src/ci/scripts/stage.sh sync bash kernel_src/ci/scripts/sync.sh
 
