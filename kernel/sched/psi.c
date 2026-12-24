@@ -342,6 +342,8 @@ static void collect_percpu_times(struct psi_group *group,
 		changed_states |= cpu_changed_states;
 
 		nonidle = nsecs_to_jiffies(times[PSI_NONIDLE]);
+		if (!nonidle)
+			continue;
 		nonidle_total += nonidle;
 
 		for (s = 0; s < PSI_NONIDLE; s++)
@@ -360,13 +362,16 @@ static void collect_percpu_times(struct psi_group *group,
 	 * below handles both.
 	 */
 
-	/* total= */
-	for (s = 0; s < NR_PSI_STATES - 1; s++)
-		group->total[aggregator][s] +=
-				div_u64(deltas[s], max(nonidle_total, 1UL));
-
 	if (pchanged_states)
 		*pchanged_states = changed_states;
+
+	/* Sub-jiffy samples can signal state changes without adding weight. */
+	if (!nonidle_total)
+		return;
+
+	for (s = 0; s < NR_PSI_STATES - 1; s++)
+		group->total[aggregator][s] +=
+				div_u64(deltas[s], nonidle_total);
 }
 
 static u64 update_averages(struct psi_group *group, u64 now)
