@@ -4681,7 +4681,7 @@ vm_fault_t do_swap_page(struct vm_fault *vmf)
 		if ((data_race(si->flags & SWP_SYNCHRONOUS_IO) || skip_swapcache) &&
 		    __swap_count(entry) == 1) {
 			/* skip swapcache */
-			gfp_t flags = GFP_HIGHUSER_MOVABLE | __GFP_CMA;
+			gfp_t flags = GFP_HIGHUSER_MOVABLE;
 #ifdef CONFIG_CONT_PTE_HUGEPAGE
 			bool suitable = false;
 			bool thp_swappable = false;
@@ -4936,7 +4936,7 @@ vm_fault_t do_swap_page(struct vm_fault *vmf)
 				}
 			}
 #endif
-			page = swapin_readahead(entry, GFP_HIGHUSER_MOVABLE | __GFP_CMA,
+			page = swapin_readahead(entry, GFP_HIGHUSER_MOVABLE,
 						vmf);
 #ifdef CONFIG_CONT_PTE_HUGEPAGE
 			CHP_BUG_ON(page && PageCont(page));
