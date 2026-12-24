@@ -216,6 +216,12 @@ static inline int cpumask_any_and_distribute(const struct cpumask *src1p,
  */
 static inline unsigned int cpumask_first(const struct cpumask *srcp)
 {
+	if (small_const_nbits(nr_cpumask_bits)) {
+		unsigned long bits = *cpumask_bits(srcp) & BITMAP_LAST_WORD_MASK(nr_cpumask_bits);
+
+		return bits ? __ffs(bits) : nr_cpumask_bits;
+	}
+
 	return find_first_bit(cpumask_bits(srcp), nr_cpumask_bits);
 }
 
@@ -227,6 +233,12 @@ static inline unsigned int cpumask_first(const struct cpumask *srcp)
  */
 static inline unsigned int cpumask_last(const struct cpumask *srcp)
 {
+	if (small_const_nbits(nr_cpumask_bits)) {
+		unsigned long bits = *cpumask_bits(srcp) & BITMAP_LAST_WORD_MASK(nr_cpumask_bits);
+
+		return bits ? __fls(bits) : nr_cpumask_bits;
+	}
+
 	return find_last_bit(cpumask_bits(srcp), nr_cpumask_bits);
 }
 

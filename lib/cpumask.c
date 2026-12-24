@@ -7,6 +7,23 @@
 #include <linux/memblock.h>
 #include <linux/numa.h>
 
+/* Restrict both ends of a one-word scan, including any padding bits. */
+static inline unsigned int next_cpu_in_word(unsigned int start,
+					    const struct cpumask *srcp,
+					    const struct cpumask *andp)
+{
+	unsigned long bits;
+
+	if (start >= nr_cpumask_bits)
+		return nr_cpumask_bits;
+
+	bits = *cpumask_bits(srcp);
+	if (andp)
+		bits &= *cpumask_bits(andp);
+	bits &= BITMAP_FIRST_WORD_MASK(start) & BITMAP_LAST_WORD_MASK(nr_cpumask_bits);
+	return bits ? __ffs(bits) : nr_cpumask_bits;
+}
+
 /**
  * cpumask_next - get the next cpu in a cpumask
  * @n: the cpu prior to the place to search (ie. return will be > @n)
@@ -19,6 +36,8 @@ unsigned int cpumask_next(int n, const struct cpumask *srcp)
 	/* -1 is a legal arg here. */
 	if (n != -1)
 		cpumask_check(n);
+	if (small_const_nbits(nr_cpumask_bits))
+		return next_cpu_in_word(n + 1, srcp, NULL);
 	return find_next_bit(cpumask_bits(srcp), nr_cpumask_bits, n + 1);
 }
 EXPORT_SYMBOL(cpumask_next);
@@ -37,6 +56,8 @@ int cpumask_next_and(int n, const struct cpumask *src1p,
 	/* -1 is a legal arg here. */
 	if (n != -1)
 		cpumask_check(n);
+	if (small_const_nbits(nr_cpumask_bits))
+		return next_cpu_in_word(n + 1, src1p, src2p);
 	return find_next_and_bit(cpumask_bits(src1p), cpumask_bits(src2p),
 		nr_cpumask_bits, n + 1);
 }

@@ -5,7 +5,8 @@ on:
   push:
     branches:
       - EXP/Ace2V
-      - 'EXP/Ace2V-Perf[0-9]+'
+      - 'EXP/Ace2V-Perf[0-9]+(-R[0-9]+)?'
+      - EXP/Ace2V-Perf9-R1
       - 'EXP/Ace2V-Build[0-9]+'
   workflow_dispatch:
     inputs:
@@ -126,6 +127,10 @@ jobs:
           done
           cp -a extracted/usr/lib/*/lib*.so.* lib/
           printf 'CLANG_RUNTIME_LIB=%s/lib\n' "$runtime_dir" >> "$GITHUB_ENV"
+
+      - name: Test CPU masks and native ARM64 routines where supported
+        working-directory: kernel_src
+        run: python3 -B ci/test_perf9.py -v
 
       - name: Sync locked platform and check external links
         run: bash kernel_src/ci/scripts/stage.sh sync bash kernel_src/ci/scripts/sync.sh
