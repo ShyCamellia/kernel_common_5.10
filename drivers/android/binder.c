@@ -3394,13 +3394,12 @@ static void binder_transaction(struct binder_proc *proc,
 	trace_binder_transaction_alloc_buf(t->buffer);
 	trace_android_vh_alloc_oem_binder_struct(tr, t, target_proc);
 
-	if (binder_alloc_copy_user_to_buffer(
-				&target_proc->alloc,
-				t->buffer,
-				ALIGN(tr->data_size, sizeof(void *)),
-				(const void __user *)
-					(uintptr_t)tr->data.ptr.offsets,
-				tr->offsets_size)) {
+	off_start_offset = ALIGN(tr->data_size, sizeof(void *));
+	if (tr->offsets_size &&
+	    binder_alloc_copy_user_to_buffer(&target_proc->alloc, t->buffer,
+					     off_start_offset,
+					     (const void __user *)(uintptr_t)tr->data.ptr.offsets,
+					     tr->offsets_size)) {
 		binder_user_error("%d:%d got transaction with invalid offsets ptr\n",
 				proc->pid, thread->pid);
 		return_error = BR_FAILED_REPLY;
@@ -3425,7 +3424,6 @@ static void binder_transaction(struct binder_proc *proc,
 		return_error_line = __LINE__;
 		goto err_bad_offset;
 	}
-	off_start_offset = ALIGN(tr->data_size, sizeof(void *));
 	buffer_offset = off_start_offset;
 	off_end_offset = off_start_offset + tr->offsets_size;
 	sg_buf_offset = ALIGN(off_end_offset, sizeof(void *));
@@ -3678,11 +3676,10 @@ static void binder_transaction(struct binder_proc *proc,
 		}
 	}
 	/* Done processing objects, copy the rest of the buffer */
-	if (binder_alloc_copy_user_to_buffer(
-				&target_proc->alloc,
-				t->buffer, user_offset,
-				user_buffer + user_offset,
-				tr->data_size - user_offset)) {
+	if (user_offset != tr->data_size &&
+	    binder_alloc_copy_user_to_buffer(&target_proc->alloc, t->buffer,
+					     user_offset, user_buffer + user_offset,
+					     tr->data_size - user_offset)) {
 		binder_user_error("%d:%d got transaction with invalid data ptr\n",
 				proc->pid, thread->pid);
 		return_error = BR_FAILED_REPLY;
