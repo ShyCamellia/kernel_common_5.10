@@ -455,6 +455,10 @@ static struct binder_buffer *binder_alloc_new_buf_locked(
 		size_t largest_free_size = 0;
 		size_t total_free_size = 0;
 
+		/* Both tree walks feed only the user-error diagnostics below. */
+		if (!(READ_ONCE(binder_alloc_debug_mask) & BINDER_DEBUG_USER_ERROR))
+			return ERR_PTR(-ENOSPC);
+
 		for (n = rb_first(&alloc->allocated_buffers); n != NULL;
 		     n = rb_next(n)) {
 			buffer = rb_entry(n, struct binder_buffer, rb_node);
