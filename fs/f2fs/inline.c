@@ -494,8 +494,9 @@ static int f2fs_add_inline_entries(struct inode *dir, void *inline_dentry)
 		umode_t fake_mode;
 
 		if (!test_bit_le(bit_pos, d.bitmap)) {
-			bit_pos++;
-			continue;
+			bit_pos = find_next_bit_le(d.bitmap, d.max, bit_pos + 1);
+			if (bit_pos >= d.max)
+				break;
 		}
 
 		de = &d.dentry[bit_pos];

@@ -1568,7 +1568,7 @@ int f2fs_is_compressed_cluster(struct inode *inode, pgoff_t index)
 		}
 
 		f2fs_bug_on(F2FS_I_SB(inode),
-			!compr && ret != cluster_size &&
+			ret != cluster_size &&
 			!is_inode_flag_set(inode, FI_COMPRESS_RELEASED));
 #endif
 	}

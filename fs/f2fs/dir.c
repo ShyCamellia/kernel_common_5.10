@@ -234,6 +234,7 @@ static struct f2fs_dir_entry *find_in_block(struct inode *dir,
  * Returns 1 for a match, 0 for no match, and -errno on an error.
  */
 static int f2fs_match_ci_name(const struct inode *dir, const struct qstr *name,
+			       const struct qstr *original,
 			       const u8 *de_name, u32 de_name_len)
 {
 	const struct super_block *sb = dir->i_sb;
@@ -258,6 +259,13 @@ static int f2fs_match_ci_name(const struct inode *dir, const struct qstr *name,
 			goto out;
 		entry.name = decrypted_name.name;
 		entry.len = decrypted_name.len;
+	}
+
+	/* The lookup name was validated when its folded form was built. */
+	if (original && entry.len == original->len &&
+	    !memcmp(entry.name, original->name, entry.len)) {
+		res = 1;
+		goto out;
 	}
 
 	res = utf8_strncasecmp_folded(um, name, &entry);
@@ -288,7 +296,8 @@ static inline int f2fs_match_name(const struct inode *dir,
 	if (fname->cf_name.name) {
 		struct qstr cf = FSTR_TO_QSTR(&fname->cf_name);
 
-		return f2fs_match_ci_name(dir, &cf, de_name, de_name_len);
+		return f2fs_match_ci_name(dir, &cf, fname->usr_fname,
+					  de_name, de_name_len);
 	}
 #endif
 	f.usr_fname = fname->usr_fname;
@@ -701,6 +710,8 @@ next:
 	zero_start = find_next_zero_bit_le(bitmap, max_slots, bit_start);
 	if (zero_start >= max_slots)
 		return max_slots;
+	if (slots == 1)
+		return zero_start;
 
 	zero_end = find_next_bit_le(bitmap, max_slots, zero_start);
 	if (zero_end - zero_start >= slots)
