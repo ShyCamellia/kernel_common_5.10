@@ -3525,6 +3525,7 @@ static int prepare_write_begin(struct f2fs_sb_info *sbi,
 	struct dnode_of_data dn;
 	struct page *ipage;
 	bool locked = false;
+	bool extent_checked = false;
 	struct extent_info ei = {0, };
 	int err = 0;
 	int flag;
@@ -3548,6 +3549,17 @@ static int prepare_write_begin(struct f2fs_sb_info *sbi,
 			(pos & PAGE_MASK) >= i_size_read(inode)) {
 		f2fs_do_map_lock(sbi, flag, true);
 		locked = true;
+	} else if (len < PAGE_SIZE && PageUptodate(page) &&
+		   pos + len <= i_size_read(inode) &&
+		   !f2fs_compressed_file(inode) && !f2fs_is_atomic_file(inode) &&
+		   !f2fs_verity_in_progress(inode)) {
+		/* A mapped overwrite needs neither a node nor a page read. */
+		if (f2fs_lookup_read_extent_cache(inode, index, &ei)) {
+			*blk_addr = ei.blk + index - ei.fofs;
+			*node_changed = false;
+			return 0;
+		}
+		extent_checked = true;
 	}
 
 restart:
@@ -3576,7 +3588,8 @@ restart:
 	} else if (locked) {
 		err = f2fs_get_block(&dn, index);
 	} else {
-		if (f2fs_lookup_read_extent_cache(inode, index, &ei)) {
+		if (!extent_checked &&
+		    f2fs_lookup_read_extent_cache(inode, index, &ei)) {
 			dn.data_blkaddr = ei.blk + index - ei.fofs;
 		} else {
 			/* hole case */
