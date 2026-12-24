@@ -1080,6 +1080,9 @@ void cgroup_move_task(struct task_struct *task, struct css_set *to)
 
 int psi_show(struct seq_file *m, struct psi_group *group, enum psi_res res)
 {
+	int rows = res == PSI_CPU ? 1 : 2;
+	unsigned long avgs[2][3];
+	u64 totals[2];
 	int full;
 	u64 now;
 
@@ -1092,17 +1095,18 @@ int psi_show(struct seq_file *m, struct psi_group *group, enum psi_res res)
 	collect_percpu_times(group, PSI_AVGS, NULL);
 	if (now >= group->avg_next_update)
 		group->avg_next_update = update_averages(group, now);
+	/* Snapshot both rows together, but format them outside the lock. */
+	for (full = 0; full < rows; full++) {
+		int state = res * 2 + full;
+
+		memcpy(avgs[full], group->avg[state], sizeof(avgs[full]));
+		totals[full] = group->total[PSI_AVGS][state];
+	}
 	mutex_unlock(&group->avgs_lock);
 
-	for (full = 0; full < 2 - (res == PSI_CPU); full++) {
-		unsigned long avg[3];
-		u64 total;
-		int w;
-
-		for (w = 0; w < 3; w++)
-			avg[w] = group->avg[res * 2 + full][w];
-		total = div_u64(group->total[PSI_AVGS][res * 2 + full],
-				NSEC_PER_USEC);
+	for (full = 0; full < rows; full++) {
+		unsigned long *avg = avgs[full];
+		u64 total = div_u64(totals[full], NSEC_PER_USEC);
 
 		seq_printf(m, "%s avg10=%lu.%02lu avg60=%lu.%02lu avg300=%lu.%02lu total=%llu\n",
 			   full ? "full" : "some",
