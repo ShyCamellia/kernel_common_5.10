@@ -82,7 +82,10 @@ jobs:
 
       - name: Check build contracts
         working-directory: kernel_src
-        run: python3 -B ci/tests.py
+        run: |
+          python3 -B ci/tests.py
+          python3 -B ci/test_release.py
+          python3 -B ci/test_perf7.py
 
       - name: Get selected baseline evidence
         if: inputs.baseline_run != ''

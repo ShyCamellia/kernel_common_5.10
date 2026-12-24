@@ -42,4 +42,4 @@ python3 ci/verify_release.py /path/to/evidence /path/to/AK3.zip "$COMMIT"
 
 在已授权的 Android shell 用 `sh probe.sh` 运行 `ci/device/probe.sh`（需要 awk），只打印白名单字段。`unknown` 也可能是权限不足。查看 `zram0.algorithm.active`、`zram0.algorithm.visible` 和 `modules.zram`；加载记录不证明模块由哪份源码编译。不要把未列出的算法或模块视为一定不存在。构建只生成公共 Image，不替换手机的模块分区。
 
-Perf7 做前后对照时，可用 `sh ci/device/perf7-benchmark.sh 30 5 > perf7.csv` 采样 30 秒（每 5 秒一行）。脚本只读 PSI、vmstat、ZRAM、CPU policy 和 HybridSwap 统计；它不设置压缩算法、不启停 Swap、不写任何系统节点。请在相似负载和温度下分别保存 baseline 与 candidate，不能用单次样本宣称收益。
+Perf7 做前后对照时，可用 `sh ci/device/perf7-benchmark.sh 30 5 > perf7.csv` 采样 30 秒（每 5 秒一行）。脚本只读 PSI、vmstat、内存、ZRAM、CPU policy 和 HybridSwap 统计。不可访问项显示 unknown。PSI 的 `_us` 是累计总量，比较时按同次启动内首尾差值除以实际间隔，不能直接比较两个版本的累计值。不同于此采样器，`python3 -B ci/device/perf7-overwrite.py` 会写入自己的临时文件，用于小块覆写对照。条件与基线见 `ci/device/perf7-candidate-audit.md`。
