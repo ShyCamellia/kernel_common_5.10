@@ -443,16 +443,15 @@ pipe_write(struct kiocb *iocb, struct iov_iter *from)
 	if (unlikely(total_len == 0))
 		return 0;
 
+	/* Reject notification pipes before taking a nested pipe lock. */
+	if (pipe_has_watch_queue(pipe))
+		return -EXDEV;
+
 	__pipe_lock(pipe);
 
 	if (!pipe->readers) {
 		send_sig(SIGPIPE, current, 0);
 		ret = -EPIPE;
-		goto out;
-	}
-
-	if (pipe_has_watch_queue(pipe)) {
-		ret = -EXDEV;
 		goto out;
 	}
 
