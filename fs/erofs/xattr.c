@@ -47,6 +47,10 @@ static int init_inode_xattrs(struct inode *inode)
 	bool atomic_map;
 	int ret = 0;
 
+	/* The inode's on-disk xattr size is immutable after instantiation. */
+	if (!vi->xattr_isize)
+		return -ENOATTR;
+
 	/* the most case is that xattrs of this inode are initialized. */
 	if (test_bit(EROFS_I_EA_INITED_BIT, &vi->flags)) {
 		/*
@@ -67,8 +71,7 @@ static int init_inode_xattrs(struct inode *inode)
 	/*
 	 * bypass all xattr operations if ->xattr_isize is not greater than
 	 * sizeof(struct erofs_xattr_ibody_header), in detail:
-	 * 1) it is not enough to contain erofs_xattr_ibody_header then
-	 *    ->xattr_isize should be 0 (it means no xattr);
+	 * 1) a nonzero size smaller than the header is invalid;
 	 * 2) it is just to contain erofs_xattr_ibody_header, which is on-disk
 	 *    undefined right now (maybe use later with some new sb feature).
 	 */
@@ -79,14 +82,9 @@ static int init_inode_xattrs(struct inode *inode)
 		ret = -EOPNOTSUPP;
 		goto out_unlock;
 	} else if (vi->xattr_isize < sizeof(struct erofs_xattr_ibody_header)) {
-		if (vi->xattr_isize) {
-			erofs_err(inode->i_sb,
-				  "bogus xattr ibody @ nid %llu", vi->nid);
-			DBG_BUGON(1);
-			ret = -EFSCORRUPTED;
-			goto out_unlock;	/* xattr ondisk layout error */
-		}
-		ret = -ENOATTR;
+		erofs_err(inode->i_sb, "bogus xattr ibody @ nid %llu", vi->nid);
+		DBG_BUGON(1);
+		ret = -EFSCORRUPTED;
 		goto out_unlock;
 	}
 
@@ -710,4 +708,3 @@ struct posix_acl *erofs_get_acl(struct inode *inode, int type)
 	return acl;
 }
 #endif
-
