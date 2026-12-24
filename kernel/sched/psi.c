@@ -766,9 +766,8 @@ static void psi_group_change(struct psi_group *group, int cpu,
 
 	record_times(groupc, cpu, false);
 
-	for (t = 0, m = clear; m; m &= ~(1 << t), t++) {
-		if (!(m & (1 << t)))
-			continue;
+	for (m = clear; m; m &= m - 1) {
+		t = __ffs(m);
 		if (groupc->tasks[t]) {
 			groupc->tasks[t]--;
 		} else if (!psi_bug) {
@@ -780,9 +779,8 @@ static void psi_group_change(struct psi_group *group, int cpu,
 		}
 	}
 
-	for (t = 0; set; set &= ~(1 << t), t++)
-		if (set & (1 << t))
-			groupc->tasks[t]++;
+	for (m = set; m; m &= m - 1)
+		groupc->tasks[__ffs(m)]++;
 
 	/* Calculate state mask representing active states */
 	state_mask = test_states(groupc->tasks);
