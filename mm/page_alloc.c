@@ -3301,12 +3301,8 @@ void drain_all_pages(struct zone *zone)
 		mutex_lock(&pcpu_drain_mutex);
 	}
 
-	/*
-	 * We don't care about racing with CPU hotplug event
-	 * as offline notification will cause the notified
-	 * cpu to drain that CPU pcps and on_each_cpu_mask
-	 * disables preemption as part of its processing
-	 */
+	/* The mutex protects this mask. Drop stale offline CPUs as well. */
+	cpumask_clear(&cpus_with_pcps);
 	for_each_online_cpu(cpu) {
 		struct per_cpu_pageset *pcp;
 		struct zone *z;
@@ -3327,9 +3323,7 @@ void drain_all_pages(struct zone *zone)
 		}
 
 		if (has_pcps)
-			cpumask_set_cpu(cpu, &cpus_with_pcps);
-		else
-			cpumask_clear_cpu(cpu, &cpus_with_pcps);
+			__cpumask_set_cpu(cpu, &cpus_with_pcps);
 	}
 
 	for_each_cpu(cpu, &cpus_with_pcps) {
