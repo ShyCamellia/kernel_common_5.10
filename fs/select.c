@@ -448,11 +448,7 @@ static int max_select_fd(unsigned long n, fd_set_bits *fds)
 		if (max)
 			continue;
 get_max:
-		do {
-			max++;
-			set >>= 1;
-		} while (set);
-		max += n * BITS_PER_LONG;
+		max = n * BITS_PER_LONG + fls_long(set);
 	}
 
 	return max;
