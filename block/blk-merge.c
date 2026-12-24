@@ -1010,10 +1010,21 @@ static enum bio_merge_status blk_attempt_bio_merge(struct request_queue *q,
 						   unsigned int nr_segs,
 						   bool sched_allow_merge)
 {
-	if (!blk_rq_merge_ok(rq, bio))
-		return BIO_MERGE_NONE;
+	enum elv_merge type;
 
-	switch (blk_try_merge(rq, bio)) {
+	/* Integrity checks can update segment accounting. Keep their order. */
+	if (blk_integrity_rq(rq)) {
+		if (!blk_rq_merge_ok(rq, bio))
+			return BIO_MERGE_NONE;
+		type = blk_try_merge(rq, bio);
+	} else {
+		/* Reject gaps before touching cgroup and crypto contexts. */
+		type = blk_try_merge(rq, bio);
+		if (type == ELEVATOR_NO_MERGE || !blk_rq_merge_ok(rq, bio))
+			return BIO_MERGE_NONE;
+	}
+
+	switch (type) {
 	case ELEVATOR_BACK_MERGE:
 		if (!sched_allow_merge || blk_mq_sched_allow_merge(q, rq, bio))
 			return bio_attempt_back_merge(rq, bio, nr_segs);
