@@ -107,16 +107,18 @@ static int erofs_readdir(struct file *f, struct dir_context *ctx)
 			goto skip_this;
 		}
 
-		maxsize = min_t(unsigned int,
-				dirsize - ctx->pos + ofs, PAGE_SIZE);
+		maxsize = min_t(erofs_off_t, dirsize - blknr_to_addr(i), PAGE_SIZE);
 
 		/* search dirents at the arbitrary position */
 		if (initial) {
 			initial = false;
 
 			ofs = roundup(ofs, sizeof(struct erofs_dirent));
-			if (ofs >= nameoff)
+			if (ofs >= nameoff) {
+				/* A seek into the name area consumes this block. */
+				ofs = maxsize;
 				goto skip_this;
+			}
 		}
 
 		err = erofs_fill_dentries(dir, ctx, de, &ofs,
@@ -141,4 +143,3 @@ const struct file_operations erofs_dir_fops = {
 	.read		= generic_read_dir,
 	.iterate_shared	= erofs_readdir,
 };
-
