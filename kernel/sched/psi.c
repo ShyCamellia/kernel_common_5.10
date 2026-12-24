@@ -263,9 +263,10 @@ static void get_recent_times(struct psi_group *group, int cpu,
 	/* Snapshot a coherent view of the CPU state */
 	do {
 		seq = read_seqcount_begin(&groupc->seq);
-		now = cpu_clock(cpu);
-		memcpy(times, groupc->times, sizeof(groupc->times));
 		state_mask = groupc->state_mask;
+		/* Only active states need extrapolation to the sample time. */
+		now = state_mask ? cpu_clock(cpu) : 0;
+		memcpy(times, groupc->times, sizeof(groupc->times));
 		state_start = groupc->state_start;
 	} while (read_seqcount_retry(&groupc->seq, seq));
 
@@ -341,6 +342,8 @@ static void collect_percpu_times(struct psi_group *group,
 		changed_states |= cpu_changed_states;
 
 		nonidle = nsecs_to_jiffies(times[PSI_NONIDLE]);
+		if (!nonidle)
+			continue;
 		nonidle_total += nonidle;
 
 		for (s = 0; s < PSI_NONIDLE; s++)
@@ -359,13 +362,16 @@ static void collect_percpu_times(struct psi_group *group,
 	 * below handles both.
 	 */
 
-	/* total= */
-	for (s = 0; s < NR_PSI_STATES - 1; s++)
-		group->total[aggregator][s] +=
-				div_u64(deltas[s], max(nonidle_total, 1UL));
-
 	if (pchanged_states)
 		*pchanged_states = changed_states;
+
+	/* Sub-jiffy samples can signal state changes without adding weight. */
+	if (!nonidle_total)
+		return;
+
+	for (s = 0; s < NR_PSI_STATES - 1; s++)
+		group->total[aggregator][s] +=
+				div_u64(deltas[s], nonidle_total);
 }
 
 static u64 update_averages(struct psi_group *group, u64 now)
@@ -766,9 +772,8 @@ static void psi_group_change(struct psi_group *group, int cpu,
 
 	record_times(groupc, cpu, false);
 
-	for (t = 0, m = clear; m; m &= ~(1 << t), t++) {
-		if (!(m & (1 << t)))
-			continue;
+	for (m = clear; m; m &= m - 1) {
+		t = __ffs(m);
 		if (groupc->tasks[t]) {
 			groupc->tasks[t]--;
 		} else if (!psi_bug) {
@@ -780,9 +785,8 @@ static void psi_group_change(struct psi_group *group, int cpu,
 		}
 	}
 
-	for (t = 0; set; set &= ~(1 << t), t++)
-		if (set & (1 << t))
-			groupc->tasks[t]++;
+	for (m = set; m; m &= m - 1)
+		groupc->tasks[__ffs(m)]++;
 
 	/* Calculate state mask representing active states */
 	state_mask = test_states(groupc->tasks);
@@ -1076,6 +1080,9 @@ void cgroup_move_task(struct task_struct *task, struct css_set *to)
 
 int psi_show(struct seq_file *m, struct psi_group *group, enum psi_res res)
 {
+	int rows = res == PSI_CPU ? 1 : 2;
+	unsigned long avgs[2][3];
+	u64 totals[2];
 	int full;
 	u64 now;
 
@@ -1088,17 +1095,18 @@ int psi_show(struct seq_file *m, struct psi_group *group, enum psi_res res)
 	collect_percpu_times(group, PSI_AVGS, NULL);
 	if (now >= group->avg_next_update)
 		group->avg_next_update = update_averages(group, now);
+	/* Snapshot both rows together, but format them outside the lock. */
+	for (full = 0; full < rows; full++) {
+		int state = res * 2 + full;
+
+		memcpy(avgs[full], group->avg[state], sizeof(avgs[full]));
+		totals[full] = group->total[PSI_AVGS][state];
+	}
 	mutex_unlock(&group->avgs_lock);
 
-	for (full = 0; full < 2 - (res == PSI_CPU); full++) {
-		unsigned long avg[3];
-		u64 total;
-		int w;
-
-		for (w = 0; w < 3; w++)
-			avg[w] = group->avg[res * 2 + full][w];
-		total = div_u64(group->total[PSI_AVGS][res * 2 + full],
-				NSEC_PER_USEC);
+	for (full = 0; full < rows; full++) {
+		unsigned long *avg = avgs[full];
+		u64 total = div_u64(totals[full], NSEC_PER_USEC);
 
 		seq_printf(m, "%s avg10=%lu.%02lu avg60=%lu.%02lu avg300=%lu.%02lu total=%llu\n",
 			   full ? "full" : "some",
