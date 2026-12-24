@@ -19,6 +19,12 @@ def function(path, signature):
     return source[start:source.index('\n}', start) + 2]
 
 
+def git_function(commit, path, signature):
+    source = subprocess.check_output(['git', 'show', f'{commit}:{path}'], text=True)
+    start = source.index(signature)
+    return source[start:source.index('\n}', start) + 2]
+
+
 PRELUDE = '''
 typedef _Bool bool;
 #define false 0
@@ -154,6 +160,42 @@ class Perf7(unittest.TestCase):
         path = 'block/blk-merge.c'
         self.compile_test(BLOCK + function(path, 'enum elv_merge blk_try_merge(') + '\n' +
                           function(path, 'static enum bio_merge_status blk_attempt_bio_merge(') + BLOCK_TEST)
+
+    def test_merge_equivalence_and_filtering(self):
+        path = 'block/blk-merge.c'
+        original = git_function('EXP/Ace2V', path, 'static enum bio_merge_status blk_attempt_bio_merge(')
+        candidate = function(path, 'static enum bio_merge_status blk_attempt_bio_merge(')
+        self.compile_test(BLOCK.replace('#define bio_sectors(b) 4UL',
+                                       'static unsigned long sectors;\n#define bio_sectors(b) sectors') +
+                          function(path, 'enum elv_merge blk_try_merge(') + '\n' +
+                          original.replace('blk_attempt_bio_merge(', 'baseline(') + '\n' + candidate + r'''
+int verify(void) {
+    unsigned long values[] = {0, 1, 4, 8, 16, 32, ~0UL - 16, ~0UL - 1, ~0UL};
+    unsigned long cases = 0, original_checks = 0, candidate_checks = 0;
+    for (mode=0; mode<64; mode++) for (int i=0; i<9; i++)
+    for (int k=0; k<9; k++) for (int l=0; l<9; l++) for (int s=0; s<9; s++) {
+        struct request r = {values[i], values[k]};
+        struct bio b;
+        b.bi_iter.bi_sector = values[s];
+        sectors = values[l];
+        checks = scheduler = called = 0;
+        int before = baseline(NULL, &r, &b, 1, !!(mode & 32));
+        int old_checks = checks, old_scheduler = scheduler, old_called = called;
+        checks = scheduler = called = 0;
+        int after = blk_attempt_bio_merge(NULL, &r, &b, 1, !!(mode & 32));
+        CHECK(before == after && old_scheduler == scheduler && old_called == called);
+        CHECK(checks <= old_checks);
+        if ((mode & 3) || called)
+            CHECK(checks == old_checks);
+        cases++;
+        original_checks += old_checks;
+        candidate_checks += checks;
+    }
+    CHECK(cases == 419904);
+    CHECK(candidate_checks < original_checks);
+    return 0;
+}
+''')
 
     def test_overwrite(self):
         code = function('fs/f2fs/data.c', 'static int prepare_write_begin(')
