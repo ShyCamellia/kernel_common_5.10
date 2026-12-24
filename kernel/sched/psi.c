@@ -263,9 +263,10 @@ static void get_recent_times(struct psi_group *group, int cpu,
 	/* Snapshot a coherent view of the CPU state */
 	do {
 		seq = read_seqcount_begin(&groupc->seq);
-		now = cpu_clock(cpu);
-		memcpy(times, groupc->times, sizeof(groupc->times));
 		state_mask = groupc->state_mask;
+		/* Only active states need extrapolation to the sample time. */
+		now = state_mask ? cpu_clock(cpu) : 0;
+		memcpy(times, groupc->times, sizeof(groupc->times));
 		state_start = groupc->state_start;
 	} while (read_seqcount_retry(&groupc->seq, seq));
 
