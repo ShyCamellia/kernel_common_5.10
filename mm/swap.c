@@ -917,6 +917,10 @@ inline void __lru_add_drain_all(bool force_all_cpus)
 	 */
 	this_gen = smp_load_acquire(&lru_drain_gen);
 
+	/* Forced drains must still schedule work on every CPU. */
+	if (!force_all_cpus)
+		lru_add_drain();
+
 	mutex_lock(&lock);
 
 	/*
