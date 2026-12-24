@@ -19,10 +19,35 @@ def function(path, signature):
     return source[start:source.index('\n}', start) + 2]
 
 
-def git_function(commit, path, signature):
-    source = subprocess.check_output(['git', 'show', f'{commit}:{path}'], text=True)
-    start = source.index(signature)
-    return source[start:source.index('\n}', start) + 2]
+# Exact reference behavior of 7c76338fa0b4:block/blk-merge.c. Keeping the
+# reference in the test makes it work in the CI depth-one checkout without
+# fetching a moving branch or depending on a local EXP/Ace2V ref.
+BASELINE_MERGE = r'''
+static enum bio_merge_status baseline(struct request_queue *q,
+                                       struct request *rq,
+                                       struct bio *bio,
+                                       unsigned int nr_segs,
+                                       bool sched_allow_merge)
+{
+    if (!blk_rq_merge_ok(rq, bio))
+        return BIO_MERGE_NONE;
+    switch (blk_try_merge(rq, bio)) {
+    case ELEVATOR_BACK_MERGE:
+        if (!sched_allow_merge || blk_mq_sched_allow_merge(q, rq, bio))
+            return bio_attempt_back_merge(rq, bio, nr_segs);
+        break;
+    case ELEVATOR_FRONT_MERGE:
+        if (!sched_allow_merge || blk_mq_sched_allow_merge(q, rq, bio))
+            return bio_attempt_front_merge(rq, bio, nr_segs);
+        break;
+    case ELEVATOR_DISCARD_MERGE:
+        return bio_attempt_discard_merge(q, rq, bio);
+    default:
+        return BIO_MERGE_NONE;
+    }
+    return BIO_MERGE_FAILED;
+}
+'''
 
 
 PRELUDE = '''
@@ -163,12 +188,11 @@ class Perf7(unittest.TestCase):
 
     def test_merge_equivalence_and_filtering(self):
         path = 'block/blk-merge.c'
-        original = git_function('EXP/Ace2V', path, 'static enum bio_merge_status blk_attempt_bio_merge(')
         candidate = function(path, 'static enum bio_merge_status blk_attempt_bio_merge(')
         self.compile_test(BLOCK.replace('#define bio_sectors(b) 4UL',
                                        'static unsigned long sectors;\n#define bio_sectors(b) sectors') +
                           function(path, 'enum elv_merge blk_try_merge(') + '\n' +
-                          original.replace('blk_attempt_bio_merge(', 'baseline(') + '\n' + candidate + r'''
+                          BASELINE_MERGE + '\n' + candidate + r'''
 int verify(void) {
     unsigned long values[] = {0, 1, 4, 8, 16, 32, ~0UL - 16, ~0UL - 1, ~0UL};
     unsigned long cases = 0, original_checks = 0, candidate_checks = 0;
