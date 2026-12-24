@@ -3307,7 +3307,8 @@ retry:
 		 * limit enforcement accuracy and potential CPU contention,
 		 * so it might be changed in the future.
 		 */
-		atomic_add(nr_bytes, &old->nr_charged_bytes);
+		if (nr_bytes)
+			atomic_add(nr_bytes, &old->nr_charged_bytes);
 		stock->nr_bytes = 0;
 	}
 
