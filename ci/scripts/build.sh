@@ -11,6 +11,15 @@ if [[ -s $REPORT/fragment.config ]]; then
 fi
 cp .config "$REPORT/kernel.config"
 python3 ci/profiles/apply.py verify
+ccache --zero-stats
+if [[ ${SYNC_MODE:-full} == image ]]; then
+  {
+    printf 'Rolling ccache restored: %s (true=exact, false=prefix, miss=no restore)\n' \
+      "${CCACHE_RESTORED:-miss}"
+    printf 'Rolling ThinLTO restored: %s (true=exact, false=prefix, miss=no restore)\n' \
+      "${THINLTO_RESTORED:-miss}"
+  } | tee "$REPORT/rolling-cache.txt" >> "$GITHUB_STEP_SUMMARY"
+fi
 make "${args[@]}" -j"$(nproc)" Image
 for file in arch/arm64/boot/Image vmlinux System.map; do test -s "$file"; done
 cmp .config "$REPORT/kernel.config"
