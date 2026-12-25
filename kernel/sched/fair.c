@@ -6924,7 +6924,7 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sy
 	for (; pd; pd = pd->next) {
 		unsigned long cur_delta, spare_cap, max_spare_cap = 0;
 		unsigned long rq_util_min, rq_util_max;
-		unsigned long util_min, util_max;
+		unsigned long util_min = p_util_min, util_max = p_util_max;
 		unsigned long base_energy_pd;
 		int max_spare_cap_cpu = -1;
 
