@@ -23,6 +23,7 @@ struct z_erofs_decompress_req {
 
 	/* indicate the algorithm will be used for decompression */
 	unsigned int alg;
+	gfp_t gfp;
 	bool inplace_io, partial_decoding;
 };
 

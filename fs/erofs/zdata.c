@@ -866,6 +866,10 @@ restart_now:
 	if (err)
 		goto err_out;
 
+	/* Protect a shared pcluster if a foreground read joins readahead. */
+	if (!fe->readahead)
+		clt->pcl->foreground_seen = true;
+
 	/* preload all compressed pages (maybe downgrade role if necessary) */
 	if (should_alloc_managed_pages(fe, sbi->ctx.cache_strategy, map->m_la))
 		cache_strategy = TRYALLOC;
@@ -1179,7 +1183,10 @@ static int z_erofs_decompress_pcluster(struct super_block *sb,
 					.outputsize = outputsize,
 					.alg = pcl->algorithmformat,
 					.inplace_io = overlapped,
-					.partial_decoding = partial
+					.partial_decoding = partial,
+					.gfp = pcl->foreground_seen ?
+					       GFP_KERNEL | __GFP_NOFAIL :
+					       GFP_NOWAIT | __GFP_NORETRY
 				 }, pagepool);
 
 out:
@@ -1220,6 +1227,7 @@ out:
 
 	cl->nr_pages = 0;
 	cl->vcnt = 0;
+	pcl->foreground_seen = false;
 
 	/* all cl locks MUST be taken before the following line */
 	WRITE_ONCE(pcl->next, Z_EROFS_PCLUSTER_NIL);

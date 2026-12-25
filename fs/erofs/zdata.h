@@ -70,6 +70,9 @@ struct z_erofs_pcluster {
 	/* I: compression algorithm format */
 	unsigned char algorithmformat;
 
+	/* L: a demand read has joined this cluster */
+	bool foreground_seen;
+
 	/* A: compressed pages (can be cached or inplaced pages) */
 	struct page *compressed_pages[];
 };
