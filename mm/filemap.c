@@ -2344,6 +2344,11 @@ find_page:
 			goto out;
 		}
 
+		/* Avoid fetching a page past EOF. Recheck after I/O below. */
+		if (unlikely(((loff_t)index << PAGE_SHIFT) + offset >=
+			     i_size_read(inode)))
+			goto out;
+
 		page = find_get_page(mapping, index);
 		if (!page) {
 			if (iocb->ki_flags & IOCB_NOIO)
