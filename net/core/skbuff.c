@@ -5364,7 +5364,7 @@ bool skb_try_coalesce(struct sk_buff *to, struct sk_buff *from,
 
 	if (len <= skb_tailroom(to)) {
 		if (len)
-			BUG_ON(skb_copy_bits(from, 0, skb_put(to, len), len));
+			skb_copy_full_data(from, 0, skb_put(to, len));
 		*delta_truesize = 0;
 		return true;
 	}
