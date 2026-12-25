@@ -288,7 +288,7 @@ static int sync_fill_fence_info(struct dma_fence *fence,
 static long sync_file_ioctl_fence_info(struct sync_file *sync_file,
 				       unsigned long arg)
 {
-	struct sync_fence_info *fence_info = NULL;
+	struct sync_fence_info local[2], *fence_info = NULL;
 	struct dma_fence_array *array;
 	struct dma_fence_unwrap iter;
 	struct sync_file_info info;
@@ -307,18 +307,16 @@ static long sync_file_ioctl_fence_info(struct sync_file *sync_file,
 	fence = sync_file->fence;
 	array = to_dma_fence_array(fence);
 	if (!array && !to_dma_fence_chain(fence)) {
-		struct sync_fence_info single;
-
 		num_fences = 1;
 		if (!info.num_fences) {
 			info.status = dma_fence_get_status(fence);
 			goto no_fences;
 		}
 		/* Userspace receives the entire record, including name tails. */
-		memset(&single, 0, sizeof(single));
-		info.status = sync_fill_fence_info(fence, &single);
+		memset(local, 0, sizeof(*local));
+		info.status = sync_fill_fence_info(fence, local);
 		if (copy_to_user(u64_to_user_ptr(info.sync_fence_info),
-				 &single, sizeof(single)))
+				 local, sizeof(*local)))
 			return -EFAULT;
 		goto no_fences;
 	}
@@ -349,9 +347,14 @@ static long sync_file_ioctl_fence_info(struct sync_file *sync_file,
 		return -EINVAL;
 
 	size = num_fences * sizeof(*fence_info);
-	fence_info = kcalloc(num_fences, sizeof(*fence_info), GFP_KERNEL);
-	if (!fence_info)
-		return -ENOMEM;
+	if (array && num_fences <= ARRAY_SIZE(local)) {
+		fence_info = local;
+		memset(local, 0, size);
+	} else {
+		fence_info = kcalloc(num_fences, sizeof(*fence_info), GFP_KERNEL);
+		if (!fence_info)
+			return -ENOMEM;
+	}
 
 	num_fences = 0;
 	dma_fence_unwrap_for_each(fence, &iter, sync_file->fence) {
@@ -377,7 +380,8 @@ no_fences:
 		ret = 0;
 
 out:
-	kfree(fence_info);
+	if (fence_info != local)
+		kfree(fence_info);
 
 	return ret;
 }
