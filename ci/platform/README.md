@@ -31,11 +31,10 @@ python3 ci/platform/manifest.py links /absolute/platform/kernel_platform/common 
 
 ## 滚动构建
 
-仅推送 `EXP/Ace2V-Next` 时启用 `image` 模式。它从同一锁定清单选出 modules 和 msm-kernel，
+仅推送正式优化主线 `EXP/Ace2V` 时启用 `image` 模式。它从同一锁定清单选出 modules 和 msm-kernel，
 不下载即将被替换的 Common 和不用的预编译工具。三个 msm 配置链接已经由所选 Common 跟踪，
 不再由 repo 重建。同步后仍验证两个项目的 SHA、Common 提交和外部链接。实际清单及模式随 Evidence 保存。
 
-后续累计候选在同一 Next 分支上快进，每版按完整 SHA 标识，避免同时推送编号分支触发重复编译。
-首次成功构建填充 ccache 和 ThinLTO 缓存，后续按工具链、架构、清单和配置恢复；命中情况以
-构建摘要及 Evidence 中的统计为准。切换基线或回退时不强推 Next，可用编号分支走完整流程。
-主线、编号分支及手动运行仍同步十个项目。手动运行 `cold` 可跳过编译缓存并作对照。
+主线推送独立恢复 ccache 和 ThinLTO 缓存，按工具链、架构、清单、配置和 SHA 区分。
+第一次主线构建需填充新缓存，不能直接复用 Next 分支的缓存。命中情况以构建摘要和 Evidence 为准。
+编号实验分支及手动运行仍同步十个项目。手动运行 `cold` 可跳过编译缓存并作对照。

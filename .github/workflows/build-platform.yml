@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - EXP/Ace2V
-      - EXP/Ace2V-Next
       - 'EXP/Ace2V-Perf[0-9]+'
       - 'EXP/Ace2V-Perf[0-9]+-R[0-9]+'
       - 'EXP/Ace2V-Build[0-9]+'
@@ -69,7 +68,7 @@ jobs:
       AK3_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
       PROFILE: ${{ inputs.profile || 'standard' }}
       # Keep numbered releases and all manual builds on the full manifest.
-      SYNC_MODE: ${{ github.ref == 'refs/heads/EXP/Ace2V-Next' && github.event_name == 'push' && 'image' || 'full' }}
+      SYNC_MODE: ${{ github.ref == 'refs/heads/EXP/Ace2V' && github.event_name == 'push' && 'image' || 'full' }}
     steps:
       - name: Identify build
         run: |
@@ -163,14 +162,14 @@ jobs:
           key: cc-${{ runner.arch }}-${{ env.CLANG_SHA }}-${{ env.PROFILE }}-${{ hashFiles('build-report/platform.xml') }}-${{ github.sha }}
           restore-keys: cc-${{ runner.arch }}-${{ env.CLANG_SHA }}-${{ env.PROFILE }}-${{ hashFiles('build-report/platform.xml') }}-
 
-      - name: Restore rolling compiler and ThinLTO caches
+      - name: Restore mainline compiler cache
         id: rolling-ccache
         if: env.SYNC_MODE == 'image'
         uses: actions/cache@v5
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: next-v1-${{ runner.arch }}-${{ env.CLANG_SHA }}-${{ hashFiles('build-report/platform.xml', 'build-report/profile.json') }}-${{ github.sha }}
-          restore-keys: next-v1-${{ runner.arch }}-${{ env.CLANG_SHA }}-${{ hashFiles('build-report/platform.xml', 'build-report/profile.json') }}-
+          key: image-v1-${{ runner.arch }}-${{ env.CLANG_SHA }}-${{ hashFiles('build-report/platform.xml', 'build-report/profile.json') }}-${{ github.sha }}
+          restore-keys: image-v1-${{ runner.arch }}-${{ env.CLANG_SHA }}-${{ hashFiles('build-report/platform.xml', 'build-report/profile.json') }}-
 
       - name: Restore rolling ThinLTO cache
         id: rolling-thinlto
