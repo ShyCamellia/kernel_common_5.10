@@ -3322,10 +3322,12 @@ need_wait_for_krwp_work(struct kfree_rcu_cpu_work *krwp)
 static inline bool queue_kfree_rcu_work(struct kfree_rcu_cpu *krcp)
 {
 	struct kfree_rcu_cpu_work *krwp;
-	bool repeat = false;
 	int i, j;
 
 	lockdep_assert_held(&krcp->lock);
+
+	if (!need_offload_krc(krcp))
+		return true;
 
 	for (i = 0; i < KFREE_N_BATCHES; i++) {
 		krwp = &(krcp->krw_arr[i]);
@@ -3336,40 +3338,20 @@ static inline bool queue_kfree_rcu_work(struct kfree_rcu_cpu *krcp)
 		if (need_wait_for_krwp_work(krwp))
 			continue;
 
-		if (need_offload_krc(krcp)) {
-			// Channel 1 corresponds to SLAB ptrs.
-			// Channel 2 corresponds to vmalloc ptrs.
-			for (j = 0; j < FREE_N_CHANNELS; j++) {
-				if (!krwp->bkvhead_free[j]) {
-					krwp->bkvhead_free[j] = krcp->bkvhead[j];
-					krcp->bkvhead[j] = NULL;
-				}
-			}
-
-			// Channel 3 corresponds to emergency path.
-			if (!krwp->head_free) {
-				krwp->head_free = krcp->head;
-				krcp->head = NULL;
-			}
-
-			WRITE_ONCE(krcp->count, 0);
-
-			/*
-			 * One work is per one batch, so there are three
-			 * "free channels", the batch can handle. It can
-			 * be that the work is in the pending state when
-			 * channels have been detached following by each
-			 * other.
-			 */
-			queue_rcu_work(system_wq, &krwp->rcu_work);
+		/* Under krcp->lock the first free batch takes all channels. */
+		for (j = 0; j < FREE_N_CHANNELS; j++) {
+			krwp->bkvhead_free[j] = krcp->bkvhead[j];
+			krcp->bkvhead[j] = NULL;
 		}
+		krwp->head_free = krcp->head;
+		krcp->head = NULL;
+		WRITE_ONCE(krcp->count, 0);
+
+		queue_rcu_work(system_wq, &krwp->rcu_work);
+		return true;
 	}
 
-	// Repeat if any "free" corresponding channel is still busy.
-	if (need_offload_krc(krcp))
-		repeat = true;
-
-	return !repeat;
+	return false;
 }
 
 static inline void kfree_rcu_drain_unlock(struct kfree_rcu_cpu *krcp,
