@@ -1,0 +1,29 @@
+--- a/vendor/oplus/kernel/cpu/sched/sched_tune/tune.c
++++ b/vendor/oplus/kernel/cpu/sched/sched_tune/tune.c
+@@ -318,14 +318,18 @@
+ 
+ 	/* Update timeout on enqueue */
+ 	if (task_count > 0) {
+-		u64 now = sched_clock();
+-
+-		if (schedtune_update_timestamp(p))
+-			bg->group[idx].ts = now;
+-
+-		/* Boost group activation or deactivation on that RQ */
+-		if (bg->group[idx].tasks == 1)
+-			schedtune_cpu_update(cpu, now);
++		bool stamp = schedtune_update_timestamp(p);
++		bool activate = bg->group[idx].tasks == 1;
++
++		/* Only RT timestamps and group activation consume the clock. */
++		if (stamp || activate) {
++			u64 now = sched_clock();
++
++			if (stamp)
++				bg->group[idx].ts = now;
++			if (activate)
++				schedtune_cpu_update(cpu, now);
++		}
+ 	}
+ 	if (unlikely(schedtune_debug_enable))
+ 		trace_printk("task:[%d,%s,%d],idx:%d,boost:%d, boost_max:%d,ts:%lld\n",

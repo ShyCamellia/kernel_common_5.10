@@ -1,0 +1,15 @@
+--- a/vendor/oplus/kernel/cpu/sched/sched_tune/tune.c
++++ b/vendor/oplus/kernel/cpu/sched/sched_tune/tune.c
+@@ -497,6 +497,12 @@
+ 		goto done;
+ 	}
+ 	oplus_set_stune_idx(task, dst_idx);
++	/* Sleeping tasks adopt the new index on their next enqueue. */
++	if (!task_on_rq_queued(task) ||
++	    (task->sched_class != &fair_sched_class &&
++	     task->sched_class != &rt_sched_class))
++		goto done;
++
+ 	tasks = bg->group[src_idx].tasks - 1;
+ 	bg->group[src_idx].tasks = max(0, tasks);
+ 	bg->group[dst_idx].tasks += 1;

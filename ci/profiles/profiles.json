@@ -1,5 +1,29 @@
 {
-  "standard": {"features": [], "patches": []},
-  "experimental": {"features": [], "patches": []},
-  "debug": {"features": ["symbols"], "patches": []}
+  "standard": {
+    "features": [],
+    "patches": []
+  },
+  "experimental": {
+    "features": [],
+    "patches": [
+      {
+        "target": "modules",
+        "file": "patches/oem1-stune-clock.patch",
+        "base": "3c9f70751bfa346b3aca2a901f79a8645bb43116",
+        "sha256": "a25c6f1e61c7d0c47705faaf16b6f1071c015ba067bbe8e3416a1216478ed2db"
+      },
+      {
+        "target": "modules",
+        "file": "patches/ST02-fair-rt-v2.patch",
+        "base": "3c9f70751bfa346b3aca2a901f79a8645bb43116",
+        "sha256": "eb9f8f0076ce1e13b52be797709ba0fd1a6c8a4c986df5ba883046699003ee2c"
+      }
+    ]
+  },
+  "debug": {
+    "features": [
+      "symbols"
+    ],
+    "patches": []
+  }
 }
