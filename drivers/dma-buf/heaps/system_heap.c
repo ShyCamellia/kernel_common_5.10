@@ -47,6 +47,7 @@ struct dma_heap_attachment {
 	bool mapped;
 
 	bool uncached;
+	struct sg_table table_storage;
 };
 
 #define LOW_ORDER_GFP (GFP_HIGHUSER | __GFP_ZERO | __GFP_COMP)
@@ -65,21 +66,14 @@ static const unsigned int orders[] = {8, 4, 0};
 #define NUM_ORDERS ARRAY_SIZE(orders)
 struct dmabuf_page_pool *pools[NUM_ORDERS];
 
-static struct sg_table *dup_sg_table(struct sg_table *table)
+static int dup_sg_table(struct sg_table *new_table, struct sg_table *table)
 {
-	struct sg_table *new_table;
 	int ret, i;
 	struct scatterlist *sg, *new_sg;
 
-	new_table = kzalloc(sizeof(*new_table), GFP_KERNEL);
-	if (!new_table)
-		return ERR_PTR(-ENOMEM);
-
 	ret = sg_alloc_table(new_table, table->orig_nents, GFP_KERNEL);
-	if (ret) {
-		kfree(new_table);
-		return ERR_PTR(-ENOMEM);
-	}
+	if (ret)
+		return ret;
 
 	new_sg = new_table->sgl;
 	for_each_sgtable_sg(table, sg, i) {
@@ -87,7 +81,7 @@ static struct sg_table *dup_sg_table(struct sg_table *table)
 		new_sg = sg_next(new_sg);
 	}
 
-	return new_table;
+	return 0;
 }
 
 static int system_heap_attach(struct dma_buf *dmabuf,
@@ -95,19 +89,17 @@ static int system_heap_attach(struct dma_buf *dmabuf,
 {
 	struct system_heap_buffer *buffer = dmabuf->priv;
 	struct dma_heap_attachment *a;
-	struct sg_table *table;
 
 	a = kzalloc(sizeof(*a), GFP_KERNEL);
 	if (!a)
 		return -ENOMEM;
 
-	table = dup_sg_table(&buffer->sg_table);
-	if (IS_ERR(table)) {
+	a->table = &a->table_storage;
+	if (dup_sg_table(a->table, &buffer->sg_table)) {
 		kfree(a);
 		return -ENOMEM;
 	}
 
-	a->table = table;
 	a->dev = attachment->dev;
 	INIT_LIST_HEAD(&a->list);
 	a->mapped = false;
@@ -132,7 +124,6 @@ static void system_heap_detach(struct dma_buf *dmabuf,
 	mutex_unlock(&buffer->lock);
 
 	sg_free_table(a->table);
-	kfree(a->table);
 	kfree(a);
 }
 
