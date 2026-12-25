@@ -245,7 +245,7 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 	u64 duration_ns;
 	unsigned int hits, misses, early_hits;
 	int max_early_idx, prev_max_early_idx, constraint_idx, idx, i;
-	ktime_t delta_tick;
+	ktime_t delta, delta_tick;
 
 	if (dev->last_state_idx >= 0) {
 		teo_update(drv, dev);
@@ -254,7 +254,11 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 
 	cpu_data->time_span_ns = local_clock();
 
-	duration_ns = tick_nohz_get_sleep_length(&delta_tick);
+	delta = tick_nohz_get_sleep_length(&delta_tick);
+	/* Do not let an overdue event wrap in the unsigned history. */
+	duration_ns = delta < 0 ? 0 : delta;
+	if (delta_tick < 0)
+		delta_tick = 0;
 	cpu_data->sleep_length_ns = duration_ns;
 
 	hits = 0;
