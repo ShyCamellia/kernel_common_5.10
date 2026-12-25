@@ -55,6 +55,11 @@ struct dma_fence *dma_fence_unwrap_next(struct dma_fence_unwrap *cursor)
 		return tmp;
 
 	cursor->chain = dma_fence_chain_walk(cursor->chain);
+	if (!cursor->chain) {
+		cursor->array = NULL;
+		cursor->index = 0;
+		return NULL;
+	}
 	return __dma_fence_unwrap_array(cursor);
 }
 EXPORT_SYMBOL_GPL(dma_fence_unwrap_next);
