@@ -20,6 +20,9 @@ static DEFINE_MUTEX(list_lrus_mutex);
 
 static void list_lru_register(struct list_lru *lru)
 {
+	if (!lru->memcg_aware)
+		return;
+
 	mutex_lock(&list_lrus_mutex);
 	list_add(&lru->list, &list_lrus);
 	mutex_unlock(&list_lrus_mutex);
@@ -27,6 +30,9 @@ static void list_lru_register(struct list_lru *lru)
 
 static void list_lru_unregister(struct list_lru *lru)
 {
+	if (!lru->memcg_aware)
+		return;
+
 	mutex_lock(&list_lrus_mutex);
 	list_del(&lru->list);
 	mutex_unlock(&list_lrus_mutex);
