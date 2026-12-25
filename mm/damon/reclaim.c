@@ -363,6 +363,8 @@ static void damon_reclaim_timer_fn(struct work_struct *work)
 }
 static DECLARE_DELAYED_WORK(damon_reclaim_timer, damon_reclaim_timer_fn);
 
+static bool damon_reclaim_initialized;
+
 static int enabled_store(const char *val,
 		const struct kernel_param *kp)
 {
@@ -371,7 +373,8 @@ static int enabled_store(const char *val,
 	if (rc < 0)
 		return rc;
 
-	if (enabled)
+	/* Boot parameters can be parsed before system_wq is available. */
+	if (damon_reclaim_initialized && enabled)
 		schedule_delayed_work(&damon_reclaim_timer, 0);
 
 	return 0;
@@ -418,6 +421,7 @@ static int __init damon_reclaim_init(void)
 	}
 	damon_add_target(ctx, target);
 
+	damon_reclaim_initialized = true;
 	schedule_delayed_work(&damon_reclaim_timer, 0);
 	return 0;
 }
