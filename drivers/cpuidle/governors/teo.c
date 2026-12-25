@@ -266,7 +266,7 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 	early_hits = 0;
 	max_early_idx = -1;
 	prev_max_early_idx = -1;
-	constraint_idx = drv->state_count;
+	constraint_idx = -1;
 	idx = -1;
 
 	for (i = 0; i < drv->state_count; i++) {
@@ -326,6 +326,7 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 
 		if (idx < 0) {
 			idx = i; /* first enabled state */
+			constraint_idx = i; /* fallback if no state meets the limit */
 			hits = cpu_data->states[i].hits;
 			misses = cpu_data->states[i].misses;
 		}
@@ -333,7 +334,7 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 		if (s->target_residency_ns > duration_ns)
 			break;
 
-		if (s->exit_latency_ns > latency_req && constraint_idx > i)
+		if (s->exit_latency_ns <= latency_req)
 			constraint_idx = i;
 
 		idx = i;
