@@ -481,7 +481,7 @@ __next_base(struct hrtimer_cpu_base *cpu_base, unsigned int *active)
 		return NULL;
 
 	idx = __ffs(*active);
-	*active &= ~(1U << idx);
+	*active &= *active - 1;
 
 	return &cpu_base->clock_base[idx];
 }
