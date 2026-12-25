@@ -26,7 +26,7 @@ Build1 在保留 OPlus 原始一体式源码布局的前提下，把构建职责
 2. `python3 ci/platform/manifest.py audit` 只查询清单和各项目原上游分支。`review` 表示不同或无法查询，不代表可安全升级。要测一个工具，只在独立实验分支修改 `ci/platform/tools.json` 对应 SHA；保持其他输入不变。失败时撤销该提交。另行下载的 ZyC Clang 由 `ci/scripts/toolchain.sh` 中的 URL 和工作流 `CLANG_SHA` 共同约束，两者需要一起更新。主机系统包、repo 和 Actions 版本不是完全冻结的。
 3. 想测试 BBR，将 `ci/profiles/profiles.json` 中 experimental 的 features 改为 `["bbr"]`，手动构建时选择 experimental。推送构建始终为 standard。定义会引入所需配置，若 Kconfig 未保留则构建失败。未修改默认网络算法。
 4. 外部补丁放在 `ci/profiles/patches/`，在实验方案 patches 列表中按顺序添加 `{"target":"modules","file":"patches/change.patch","base":"对应项目的40位提交","sha256":"补丁的64位摘要"}`。target 只允许 modules 或 msm。modules 补丁仅允许 `vendor/oplus/` 子树，不能修改嵌套 Common。基线或校验失败应更新补丁后重建。
-5. 用同仓库成功运行编号作 `baseline_run`，需要未过期的 Evidence。检查 `config.diff` 和 `exports-*.txt`，空符号表只会报告 unknown。比较的是导出名，不覆盖 CRC、类型布局或设备模块签名。`cold` 跳过编译对象缓存，Clang 压缩包仍按摘要复用。默认分支不变时手动界面可能不显示新输入；可用支持选择 ref 和输入的 GitHub API 调用现有工作流。
+5. 用同仓库成功运行编号作 `baseline_run`，需要未过期的 Evidence。检查 `config.diff` 和 `exports-*.txt`，空符号表只会报告 unknown。比较的是导出名，不覆盖 CRC、类型布局或设备模块签名。`cold` 跳过编译对象缓存，Clang 压缩包仍按摘要复用。手动运行表单中的 `acceleration=image` 可选择精简同步和滚动缓存；它只对 standard、无 baseline、无 audit 的非 cold 构建生效，默认仍是 `full`。
 
 ## 刷机包核对
 

@@ -38,3 +38,5 @@ python3 ci/platform/manifest.py links /absolute/platform/kernel_platform/common 
 主线推送独立恢复 ccache 和 ThinLTO 缓存，按工具链、架构、清单、配置和 SHA 区分。
 第一次主线构建需填充新缓存，不能直接复用 Next 分支的缓存。命中情况以构建摘要和 Evidence 为准。
 编号实验分支及手动运行仍同步十个项目。手动运行 `cold` 可跳过编译缓存并作对照。
+手动运行默认使用 `full` 模式；在工作流表单选择 `acceleration=image` 才启用精简同步和滚动缓存。
+该选项仅对 standard、无 baseline、无 upstream audit、非 cold 构建生效；其他组合自动回到 full。
