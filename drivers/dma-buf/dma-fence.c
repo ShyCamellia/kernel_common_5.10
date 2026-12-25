@@ -869,7 +869,8 @@ dma_fence_wait_any_timeout(struct dma_fence **fences, uint32_t count,
 	if (count <= ARRAY_SIZE(local_cb)) {
 		cb = local_cb;
 	} else {
-		cb = kcalloc(count, sizeof(*cb), GFP_KERNEL);
+		/* As for local_cb, only successfully installed callbacks are removed. */
+		cb = kmalloc_array(count, sizeof(*cb), GFP_KERNEL);
 		if (!cb)
 			return -ENOMEM;
 	}

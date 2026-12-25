@@ -55,6 +55,11 @@ struct dma_fence *dma_fence_unwrap_next(struct dma_fence_unwrap *cursor)
 		return tmp;
 
 	cursor->chain = dma_fence_chain_walk(cursor->chain);
+	if (!cursor->chain) {
+		cursor->array = NULL;
+		cursor->index = 0;
+		return NULL;
+	}
 	return __dma_fence_unwrap_array(cursor);
 }
 EXPORT_SYMBOL_GPL(dma_fence_unwrap_next);
@@ -65,7 +70,7 @@ struct dma_fence *__dma_fence_unwrap_merge(unsigned int num_fences,
 					   struct dma_fence_unwrap *iter)
 {
 	struct dma_fence_array *result;
-	struct dma_fence *tmp, **array;
+	struct dma_fence *tmp, *single, **array;
 	ktime_t timestamp;
 	unsigned int i;
 	size_t count;
@@ -97,9 +102,14 @@ struct dma_fence *__dma_fence_unwrap_merge(unsigned int num_fences,
 	if (count == 0)
 		return dma_fence_allocate_private_stub(timestamp);
 
-	array = kmalloc_array(count, sizeof(*array), GFP_KERNEL);
-	if (!array)
-		return NULL;
+	/* Completion can only reduce the count. Keep the second status pass. */
+	if (count == 1) {
+		array = &single;
+	} else {
+		array = kmalloc_array(count, sizeof(*array), GFP_KERNEL);
+		if (!array)
+			return NULL;
+	}
 
 	/*
 	 * This trashes the input fence array and uses it as position for the
@@ -177,7 +187,8 @@ restart:
 	return &result->base;
 
 return_tmp:
-	kfree(array);
+	if (array != &single)
+		kfree(array);
 	return tmp;
 }
 EXPORT_SYMBOL_GPL(__dma_fence_unwrap_merge);

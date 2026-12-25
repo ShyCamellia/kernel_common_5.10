@@ -172,6 +172,8 @@ u64 pm_runtime_autosuspend_expiration(struct device *dev)
 	if (autosuspend_delay < 0)
 		return 0;
 
+	/* Order the usage-count check in rpm_suspend() before this timestamp. */
+	smp_rmb();
 	expires  = READ_ONCE(dev->power.last_busy);
 	expires += (u64)autosuspend_delay * NSEC_PER_MSEC;
 	if (expires > ktime_get_mono_fast_ns())
@@ -332,6 +334,9 @@ static void __rpm_put_suppliers(struct device *dev, bool try_to_suspend)
 
 	list_for_each_entry_rcu(link, &dev->links.suppliers, c_node,
 				device_links_read_lock_held()) {
+		if (!(link->flags & DL_FLAG_PM_RUNTIME))
+			continue;
+
 		pm_runtime_release_supplier(link);
 		if (try_to_suspend)
 			pm_request_idle(link->supplier);
@@ -349,8 +354,10 @@ static void rpm_suspend_suppliers(struct device *dev)
 	int idx = device_links_read_lock();
 
 	list_for_each_entry_rcu(link, &dev->links.suppliers, c_node,
-				device_links_read_lock_held())
-		pm_request_idle(link->supplier);
+				device_links_read_lock_held()) {
+		if (link->flags & DL_FLAG_PM_RUNTIME)
+			pm_request_idle(link->supplier);
+	}
 
 	device_links_read_unlock(idx);
 }

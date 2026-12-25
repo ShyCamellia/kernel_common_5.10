@@ -245,7 +245,7 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 	u64 duration_ns;
 	unsigned int hits, misses, early_hits;
 	int max_early_idx, prev_max_early_idx, constraint_idx, idx, i;
-	ktime_t delta_tick;
+	ktime_t delta, delta_tick;
 
 	if (dev->last_state_idx >= 0) {
 		teo_update(drv, dev);
@@ -254,7 +254,11 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 
 	cpu_data->time_span_ns = local_clock();
 
-	duration_ns = tick_nohz_get_sleep_length(&delta_tick);
+	delta = tick_nohz_get_sleep_length(&delta_tick);
+	/* Do not let an overdue event wrap in the unsigned history. */
+	duration_ns = delta < 0 ? 0 : delta;
+	if (delta_tick < 0)
+		delta_tick = 0;
 	cpu_data->sleep_length_ns = duration_ns;
 
 	hits = 0;
@@ -262,7 +266,7 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 	early_hits = 0;
 	max_early_idx = -1;
 	prev_max_early_idx = -1;
-	constraint_idx = drv->state_count;
+	constraint_idx = -1;
 	idx = -1;
 
 	for (i = 0; i < drv->state_count; i++) {
@@ -322,6 +326,7 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 
 		if (idx < 0) {
 			idx = i; /* first enabled state */
+			constraint_idx = i; /* fallback if no state meets the limit */
 			hits = cpu_data->states[i].hits;
 			misses = cpu_data->states[i].misses;
 		}
@@ -329,7 +334,7 @@ static int teo_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 		if (s->target_residency_ns > duration_ns)
 			break;
 
-		if (s->exit_latency_ns > latency_req && constraint_idx > i)
+		if (s->exit_latency_ns <= latency_req)
 			constraint_idx = i;
 
 		idx = i;

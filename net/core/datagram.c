@@ -174,30 +174,32 @@ struct sk_buff *__skb_try_recv_from_queue(struct sock *sk,
 	struct sk_buff *skb;
 	int _off = 0;
 
-	if (unlikely(flags & MSG_PEEK && *off >= 0)) {
+	*last = queue->prev;
+	if (likely(!(flags & MSG_PEEK))) {
+		skb = __skb_dequeue(queue);
+		if (skb)
+			*off = 0;
+		return skb;
+	}
+
+	if (*off >= 0) {
 		peek_at_off = true;
 		_off = *off;
 	}
 
-	*last = queue->prev;
 	skb_queue_walk(queue, skb) {
-		if (flags & MSG_PEEK) {
-			if (peek_at_off && _off >= skb->len &&
-			    (_off || skb->peeked)) {
-				_off -= skb->len;
-				continue;
-			}
-			if (!skb->len) {
-				skb = skb_set_peeked(skb);
-				if (IS_ERR(skb)) {
-					*err = PTR_ERR(skb);
-					return NULL;
-				}
-			}
-			refcount_inc(&skb->users);
-		} else {
-			__skb_unlink(skb, queue);
+		if (peek_at_off && _off >= skb->len && (_off || skb->peeked)) {
+			_off -= skb->len;
+			continue;
 		}
+		if (!skb->len) {
+			skb = skb_set_peeked(skb);
+			if (IS_ERR(skb)) {
+				*err = PTR_ERR(skb);
+				return NULL;
+			}
+		}
+		refcount_inc(&skb->users);
 		*off = _off;
 		return skb;
 	}

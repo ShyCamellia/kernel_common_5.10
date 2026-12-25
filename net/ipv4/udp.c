@@ -1463,16 +1463,13 @@ static void udp_rmem_release(struct sock *sk, unsigned int size,
 	struct sk_buff_head *sk_queue;
 	unsigned int amt;
 
-	if (likely(partial)) {
-		up->forward_deficit += size;
-		size = up->forward_deficit;
-		if (size < (sk->sk_rcvbuf >> 2) &&
-		    !skb_queue_empty(&up->reader_queue))
-			return;
-	} else {
-		size += up->forward_deficit;
+	size += up->forward_deficit;
+	if (likely(partial) && size < (sk->sk_rcvbuf >> 2) &&
+	    !skb_queue_empty(&up->reader_queue)) {
+		WRITE_ONCE(up->forward_deficit, size);
+		return;
 	}
-	up->forward_deficit = 0;
+	WRITE_ONCE(up->forward_deficit, 0);
 
 	/* acquire the sk_receive_queue for fwd allocated memory scheduling,
 	 * if the called don't held it already
@@ -1770,13 +1767,15 @@ struct sk_buff *__skb_recv_udp(struct sock *sk, unsigned int flags,
 		error = -EAGAIN;
 		do {
 			spin_lock_bh(&queue->lock);
-			skb = __skb_try_recv_from_queue(sk, queue, flags, off,
-							err, &last);
-			if (skb) {
-				if (!(flags & MSG_PEEK))
-					udp_skb_destructor(sk, skb);
-				spin_unlock_bh(&queue->lock);
-				return skb;
+			if (!skb_queue_empty(queue)) {
+				skb = __skb_try_recv_from_queue(sk, queue, flags,
+								off, err, &last);
+				if (skb) {
+					if (!(flags & MSG_PEEK))
+						udp_skb_destructor(sk, skb);
+					spin_unlock_bh(&queue->lock);
+					return skb;
+				}
 			}
 
 			if (skb_queue_empty_lockless(sk_queue)) {
