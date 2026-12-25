@@ -2027,7 +2027,8 @@ int timers_dead_cpu(unsigned int cpu)
 {
 	struct timer_base *old_base;
 	struct timer_base *new_base;
-	int b, i;
+	unsigned long i;
+	int b;
 
 	BUG_ON(cpu_online(cpu));
 
@@ -2049,7 +2050,7 @@ int timers_dead_cpu(unsigned int cpu)
 
 		BUG_ON(old_base->running_timer);
 
-		for (i = 0; i < WHEEL_SIZE; i++)
+		for_each_set_bit(i, old_base->pending_map, WHEEL_SIZE)
 			migrate_timer_list(new_base, old_base->vectors + i);
 
 		bitmap_zero(old_base->pending_map, WHEEL_SIZE);
