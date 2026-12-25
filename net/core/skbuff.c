@@ -1505,15 +1505,15 @@ static inline int skb_alloc_rx_flag(const struct sk_buff *skb)
 }
 
 /* Copy the whole packet and the requested suffix of its headroom. */
-static inline void skb_copy_full_data(const struct sk_buff *skb, int headroom,
-				      void *dest)
+static inline int skb_copy_full_data(const struct sk_buff *skb, int headroom,
+				     void *dest)
 {
 	unsigned int len = skb->len + headroom;
 
-	if (!skb_is_nonlinear(skb))
-		skb_copy_from_linear_data_offset(skb, -headroom, dest, len);
-	else
-		BUG_ON(skb_copy_bits(skb, -headroom, dest, len));
+	if (skb_is_nonlinear(skb))
+		return skb_copy_bits(skb, -headroom, dest, len);
+	skb_copy_from_linear_data_offset(skb, -headroom, dest, len);
+	return 0;
 }
 
 /**
@@ -1554,7 +1554,10 @@ struct sk_buff *skb_copy(const struct sk_buff *skb, gfp_t gfp_mask)
 	/* Set the tail pointer and length */
 	skb_put(n, skb->len);
 
-	skb_copy_full_data(skb, headerlen, n->head);
+	if (unlikely(skb_copy_full_data(skb, headerlen, n->head))) {
+		kfree_skb(n);
+		return NULL;
+	}
 
 	skb_copy_header(n, skb);
 	return n;
@@ -1876,7 +1879,11 @@ struct sk_buff *skb_copy_expand(const struct sk_buff *skb,
 		head_copy_off = newheadroom - head_copy_len;
 
 	/* Copy the linear header and data. */
-	skb_copy_full_data(skb, head_copy_len, n->head + head_copy_off);
+	if (unlikely(skb_copy_full_data(skb, head_copy_len,
+					n->head + head_copy_off))) {
+		kfree_skb(n);
+		return NULL;
+	}
 
 	skb_copy_header(n, skb);
 
@@ -5363,8 +5370,11 @@ bool skb_try_coalesce(struct sk_buff *to, struct sk_buff *from,
 		return false;
 
 	if (len <= skb_tailroom(to)) {
-		if (len)
-			skb_copy_full_data(from, 0, skb_put(to, len));
+		if (len) {
+			if (unlikely(skb_copy_full_data(from, 0, skb_tail_pointer(to))))
+				return false;
+			skb_put(to, len);
+		}
 		*delta_truesize = 0;
 		return true;
 	}
