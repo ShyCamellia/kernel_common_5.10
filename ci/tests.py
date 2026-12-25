@@ -36,6 +36,21 @@ class Contracts(unittest.TestCase):
             self.assertEqual(p.get('path'), old.get('path'))
             self.assertEqual([a.attrib for a in p], [a.attrib for a in old])
 
+    def test_image_manifest(self):
+        manifest = runpy.run_path(str(CI / 'platform/manifest.py'))
+        locked, select, path = (manifest[k] for k in ('locked', 'for_sync', 'path'))
+        full = {path(p): p.attrib for p in locked().findall('project')}
+        image = select(locked(), 'image')
+        self.assertEqual({path(p): p.attrib for p in image.findall('project')},
+                         {k: full[k] for k in ('./', 'kernel_platform/msm-kernel')})
+        self.assertFalse(image.findall('project/linkfile'))
+        with self.assertRaisesRegex(ValueError, 'unknown sync mode'):
+            select(locked(), 'unknown')
+        missing = locked()
+        missing.remove(missing.find("project[@path='./']"))
+        with self.assertRaisesRegex(ValueError, 'missing image dependency'):
+            select(missing, 'image')
+
     def test_dependencies(self):
         resolve = runpy.run_path(str(CI / 'profiles/apply.py'))['resolve']
         features = json.loads((CI / 'profiles/features.json').read_text())
@@ -132,6 +147,12 @@ class Contracts(unittest.TestCase):
         self.assertNotIn('private_test', result)
 
     def test_pipeline(self):
+        self.run_pipeline('full')
+
+    def test_image_pipeline(self):
+        self.run_pipeline('image')
+
+    def run_pipeline(self, mode):
         work = self.root / 'runner'
         src = work / 'kernel_src'
         shutil.copytree(CI, src / 'ci')
@@ -139,13 +160,14 @@ class Contracts(unittest.TestCase):
         common = platform / 'kernel_platform/common'
         tools = work / 'bin'
         tools.mkdir()
-        env = dict(self.env, GITHUB_WORKSPACE=str(work), RUNNER_TEMP=str(tools),
+        env = dict(self.env, SYNC_MODE=mode, GITHUB_WORKSPACE=str(work), RUNNER_TEMP=str(tools),
                    PLATFORM=str(platform), COMMON=str(common), GITHUB_SHA='test-sha',
                    PATH=str(tools) + ':' + os.environ['PATH'], CLANG_RUNTIME_LIB='',
                    GITHUB_ENV=str(work / 'env'), GITHUB_STEP_SUMMARY=str(work / 'summary'))
         commands = {
             'repo': '''if [ "$1" = sync ]; then
-                mkdir -p "$COMMON/kernel/oplus_cpu/sched/sched_tune"
+                mkdir -p "$PLATFORM/kernel_platform/msm-kernel"
+                if [ "$SYNC_MODE" = full ]; then mkdir "$COMMON"; fi
                 mkdir -p "$PLATFORM/vendor/oplus/kernel/cpu/sched/sched_tune"
                 touch "$PLATFORM/vendor/oplus/kernel/cpu/sched/sched_tune/tune.c"
                 touch "$PLATFORM/vendor/oplus/kernel/cpu/sched/sched_tune/Makefile"
@@ -184,6 +206,10 @@ PY
             subprocess.run(['bash', scripts / 'stage.sh', stage, 'bash', scripts / (stage + '.sh')],
                            cwd=work, env=env, check=True, stdout=subprocess.DEVNULL)
         self.assertTrue((self.report / 'kernel.sha256').is_file())
+        self.assertEqual((self.report / 'sync-mode.txt').read_text().strip(), mode)
+        self.assertEqual((tools / 'upstream-common').exists(), mode == 'full')
+        projects = ET.parse(self.report / 'platform.xml').findall('project')
+        self.assertEqual(len(projects), 2 if mode == 'image' else 10)
         self.assertEqual(len((self.report / 'stages.tsv').read_text().splitlines()), 2)
 
 

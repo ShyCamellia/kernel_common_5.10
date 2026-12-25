@@ -36,6 +36,26 @@ def path(project):
     return project.get('path', project.get('name'))
 
 
+def for_sync(tree, mode):
+    if mode == 'full':
+        return tree
+    if mode != 'image':
+        raise ValueError('unknown sync mode: ' + mode)
+    # The selected Common checkout already tracks the three msm links.
+    required = {'./', 'kernel_platform/msm-kernel'}
+    for project in tree.findall('project'):
+        if path(project) not in required:
+            tree.remove(project)
+            continue
+        for link in project.findall('linkfile'):
+            if not link.get('dest', '').startswith('kernel_platform/common/'):
+                raise ValueError('unexpected external link destination')
+            project.remove(link)
+    if {path(p) for p in tree.findall('project')} != required:
+        raise ValueError('missing image dependency')
+    return tree
+
+
 def audit(tree):
     # Read-only: report updates on the same branches, never rewrite the locks.
     urls = {r.get('name'): r.get('fetch') for r in tree.findall('remote')}
@@ -73,6 +93,8 @@ def verify_links(common, platform):
 if __name__ == '__main__':
     tree = locked()
     mode = sys.argv[1]
+    if mode in ('generate', 'verify'):
+        tree = for_sync(tree, sys.argv[3] if len(sys.argv) > 3 else 'full')
     if mode == 'generate':
         ET.ElementTree(tree).write(sys.argv[2], encoding='utf-8', xml_declaration=True)
     elif mode == 'audit':
