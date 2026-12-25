@@ -351,8 +351,10 @@ static void rpm_suspend_suppliers(struct device *dev)
 	int idx = device_links_read_lock();
 
 	list_for_each_entry_rcu(link, &dev->links.suppliers, c_node,
-				device_links_read_lock_held())
-		pm_request_idle(link->supplier);
+				device_links_read_lock_held()) {
+		if (link->flags & DL_FLAG_PM_RUNTIME)
+			pm_request_idle(link->supplier);
+	}
 
 	device_links_read_unlock(idx);
 }
