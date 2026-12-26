@@ -144,7 +144,9 @@ int verify(void) {
     def test_util_est(self):
         self.run_c(r'''
 struct util_est { unsigned int enqueued, ewma; };
-struct task_struct { struct { struct { struct util_est util_est; } avg; } se; } p;
+struct task_struct {
+    struct { struct { struct util_est util_est; unsigned runnable_avg; } avg; } se;
+} p;
 struct cfs_rq { int unused; } rq;
 static int UTIL_EST=1, UTIL_EST_FASTUP=1, override, reads, traces;
 static unsigned sample;
@@ -154,6 +156,7 @@ static unsigned sample;
 #define sched_feat(f) (f)
 #define task_util(p) (++reads,sample)
 #define capacity_orig_of(c) 512
+#define READ_ONCE(x) (x)
 #define trace_android_rvh_util_est_update(c,p,s,r) (*(r)=override)
 #define trace_sched_util_est_se_tp(x) (++traces)
 ''' + bodies('fair.c', 'within_margin', 'util_est_update') + r'''
@@ -162,12 +165,26 @@ int verify(void) {
     u->ewma=800; sample=500; override=1;
     util_est_update(&rq,&p,true); override=0; util_est_update(&rq,&p,false);
     CHECK(!reads && !traces);
-    sample=513; util_est_update(&rq,&p,true); CHECK(reads==1 && !traces);
-    sample=512; util_est_update(&rq,&p,true);
-    CHECK(reads==2 && traces==1 && u->ewma==728 && u->enqueued==(512|UTIL_AVG_UNCHANGED));
-    util_est_update(&rq,&p,true); CHECK(reads==2 && traces==1);
-    u->enqueued=512; sample=900; util_est_update(&rq,&p,true);
-    CHECK(u->ewma==900 && traces==2);
+
+    /* A downward sample above capacity is still valid and must decay EWMA. */
+    sample=513; p.se.avg.runnable_avg=0;
+    util_est_update(&rq,&p,true);
+    CHECK(reads==1 && traces==1 && u->ewma==728 &&
+          u->enqueued==(513|UTIL_AVG_UNCHANGED));
+
+    /* Unchanged activations remain a no-op. */
+    util_est_update(&rq,&p,true); CHECK(reads==1 && traces==1);
+
+    /* Contention keeps a higher estimate instead of collapsing it. */
+    u->enqueued=500; u->ewma=800; p.se.avg.runnable_avg=600; sample=500;
+    util_est_update(&rq,&p,true);
+    CHECK(reads==2 && traces==2 && u->ewma==800 &&
+          u->enqueued==(500|UTIL_AVG_UNCHANGED));
+
+    /* An upward sample above capacity is still rejected. */
+    u->enqueued=400; u->ewma=300; p.se.avg.runnable_avg=0; sample=900;
+    util_est_update(&rq,&p,true);
+    CHECK(reads==3);
     return 0;
 }
 ''')

@@ -73,7 +73,7 @@ jobs:
       COMMON: ${{ github.workspace }}/platform/kernel_platform/common
       REPORT: ${{ github.workspace }}/build-report
       AK3_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
-      PROFILE: ${{ inputs.profile || (github.ref == 'refs/heads/EXP/Ace2V-Build2' && github.event_name == 'push' && 'experimental') || 'standard' }}
+      PROFILE: ${{ inputs.profile || (github.ref == 'refs/heads/EXP/Ace2V-Build3' && github.event_name == 'push' && 'experimental') || 'standard' }}
       # Manual image mode is opt-in and only valid for a standard uncoupled build.
       SYNC_MODE: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/EXP/Ace2V') || (github.event_name == 'workflow_dispatch' && inputs.acceleration == 'image' && !inputs.baseline_run && !inputs.audit_upstream && !inputs.cold && inputs.profile == 'standard')) && 'image' || 'full' }}
     steps:
