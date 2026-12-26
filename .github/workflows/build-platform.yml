@@ -73,7 +73,7 @@ jobs:
       COMMON: ${{ github.workspace }}/platform/kernel_platform/common
       REPORT: ${{ github.workspace }}/build-report
       AK3_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
-      PROFILE: ${{ inputs.profile || (github.ref == 'refs/heads/EXP/Ace2V-Build5' && github.event_name == 'push' && 'experimental') || 'standard' }}
+      PROFILE: ${{ inputs.profile || (github.ref == 'refs/heads/EXP/Ace2V-Build6' && github.event_name == 'push' && 'experimental') || 'standard' }}
       # Manual image mode is opt-in and only valid for a standard uncoupled build.
       SYNC_MODE: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/EXP/Ace2V') || (github.event_name == 'workflow_dispatch' && inputs.acceleration == 'image' && !inputs.baseline_run && !inputs.audit_upstream && !inputs.cold && inputs.profile == 'standard')) && 'image' || 'full' }}
     steps:
@@ -196,6 +196,10 @@ jobs:
           CCACHE_RESTORED: ${{ steps.rolling-ccache.outputs.cache-hit || 'miss' }}
           THINLTO_RESTORED: ${{ steps.rolling-thinlto.outputs.cache-hit || 'miss' }}
         run: bash "$COMMON/ci/scripts/stage.sh" build bash "$COMMON/ci/scripts/build.sh"
+
+      - name: Check Build6 clock guard and inherited profile before packaging
+        if: github.ref == 'refs/heads/EXP/Ace2V-Build6' && env.PROFILE == 'experimental'
+        run: python3 -B "$COMMON/ci/verify_release.py" --check-build6-config "$REPORT"
 
       - name: Upload kernel image and symbols
         if: env.PROFILE == 'debug' || inputs.artifact == 'kernel-image' || inputs.artifact == 'both'

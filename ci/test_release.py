@@ -35,6 +35,25 @@ class ReleaseCheck(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'archive mismatch'):
                 verify(report, report / 'kernel.config', commit)
 
+            spec = json.loads((Path(__file__).parent / 'profiles/profiles.json').read_text())
+            profile = dict(name='experimental', config={}, **spec['experimental'])
+            (report / 'profile.json').write_text(json.dumps(profile))
+            with self.assertRaisesRegex(ValueError, 'not a standard'):
+                verify(report, archive, commit)
+            config = b'CONFIG_SMP=y\nCONFIG_CPU_FREQ=y\nCONFIG_OPLUS_SCHED_TUNE=y\n'
+            (report / 'kernel.config').write_bytes(config)
+            with self.assertRaisesRegex(ValueError, 'SCHED_DEBUG'):
+                verify(report, archive, commit, build6=True)
+            config += b'CONFIG_SCHED_DEBUG=y\n'
+            (report / 'kernel.config').write_bytes(config)
+            (report / 'kernel.sha256').write_text(
+                f'{content}  arch/arm64/boot/Image\n{hashlib.sha256(config).hexdigest()}  .config\n')
+            self.assertEqual(verify(report, archive, commit, build6=True), sha)
+            profile['patches'].reverse()
+            (report / 'profile.json').write_text(json.dumps(profile))
+            with self.assertRaisesRegex(ValueError, 'profile mismatch'):
+                verify(report, archive, commit, build6=True)
+
 
 if __name__ == '__main__':
     unittest.main()
