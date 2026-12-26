@@ -145,7 +145,7 @@ int verify(void) {
         self.run_c(r'''
 struct util_est { unsigned int enqueued, ewma; };
 struct task_struct {
-    struct { struct { struct util_est util_est; unsigned runnable_avg; } avg; } se;
+    struct { struct { struct util_est util_est; unsigned long runnable_avg; } avg; } se;
 } p;
 struct cfs_rq { int unused; } rq;
 static int UTIL_EST=1, UTIL_EST_FASTUP=1, override, reads, traces;
@@ -181,10 +181,22 @@ int verify(void) {
     CHECK(reads==2 && traces==2 && u->ewma==800 &&
           u->enqueued==(500|UTIL_AVG_UNCHANGED));
 
-    /* An upward sample above capacity is still rejected. */
+    /* FASTUP publishes growth before the slow-path capacity guard. */
     u->enqueued=400; u->ewma=300; p.se.avg.runnable_avg=0; sample=900;
     util_est_update(&rq,&p,true);
-    CHECK(reads==3);
+    CHECK(reads==3 && traces==3 && u->ewma==900 &&
+          u->enqueued==(900|UTIL_AVG_UNCHANGED));
+
+    /* Without FASTUP, reject above-capacity growth without a write. */
+    UTIL_EST_FASTUP=0; u->enqueued=400; u->ewma=300;
+    util_est_update(&rq,&p,true);
+    CHECK(reads==4 && traces==3 && u->ewma==300 && u->enqueued==400);
+    sample=512; util_est_update(&rq,&p,true);
+    CHECK(reads==5 && traces==4 && u->ewma==353 &&
+          u->enqueued==(512|UTIL_AVG_UNCHANGED));
+    UTIL_EST=0; u->enqueued=512; sample=200;
+    util_est_update(&rq,&p,true);
+    CHECK(reads==5 && traces==4 && u->ewma==353 && u->enqueued==512);
     return 0;
 }
 ''')

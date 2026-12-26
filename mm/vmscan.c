@@ -2632,10 +2632,21 @@ out:
 		unsigned long low, min;
 		unsigned long scan;
 
-		lruvec_size = lruvec_lru_size(lruvec, lru, sc->reclaim_idx);
 		mem_cgroup_protection(sc->target_mem_cgroup, memcg,
 				      &min, &low);
 
+		/* Honor the final vendor/CHP decision before walking zones.
+		 * Preserve the memory.low retry even for excluded LRUs.
+		 */
+		if ((scan_balance == SCAN_FILE && !file) ||
+		    (scan_balance == SCAN_ANON && file)) {
+			if (!sc->memcg_low_reclaim && low > min)
+				sc->memcg_low_skipped = 1;
+			nr[lru] = 0;
+			continue;
+		}
+
+		lruvec_size = lruvec_lru_size(lruvec, lru, sc->reclaim_idx);
 		if (min || low) {
 			/*
 			 * Scale a cgroup's reclaim pressure by proportioning
@@ -2732,9 +2743,7 @@ out:
 			break;
 		case SCAN_FILE:
 		case SCAN_ANON:
-			/* Scan one type exclusively */
-			if ((scan_balance == SCAN_FILE) != file)
-				scan = 0;
+			/* Excluded lists were skipped before sizing. */
 			break;
 		default:
 			/* Look ma, no brain */
@@ -2773,6 +2782,11 @@ static void shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc)
 #endif
 
 	get_scan_count(lruvec, sc, nr);
+
+	/* Match the loop's entry condition, but still age anonymous pages. */
+	if (!nr[LRU_INACTIVE_ANON] && !nr[LRU_ACTIVE_FILE] &&
+	    !nr[LRU_INACTIVE_FILE])
+		goto age_anon;
 
 	/* Record the original scan target for proportional adjustments later */
 	memcpy(targets, nr, sizeof(nr));
@@ -2877,6 +2891,7 @@ static void shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc)
 	blk_finish_plug(&plug);
 	sc->nr_reclaimed += nr_reclaimed;
 
+age_anon:
 	/*
 	 * Even if we did not try to evict anon pages at all, we want to
 	 * rebalance the anon lru active/inactive ratio.

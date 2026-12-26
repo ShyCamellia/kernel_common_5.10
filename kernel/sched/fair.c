@@ -11002,7 +11002,11 @@ static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
 	 */
 	rq_unpin_lock(this_rq, rf);
 
-	if (this_rq->avg_idle < sysctl_sched_migration_cost ||
+	/* A queued remote wake will provide work after IRQs are enabled.
+	 * Use the normal short path so deadlines and rq pinning stay paired.
+	 */
+	if (READ_ONCE(this_rq->ttwu_pending) ||
+	    this_rq->avg_idle < sysctl_sched_migration_cost ||
 	    !READ_ONCE(this_rq->rd->overload)) {
 
 		rcu_read_lock();
@@ -11022,7 +11026,8 @@ static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
 		int continue_balancing = 1;
 		u64 t0, domain_cost;
 
-		if (this_rq->avg_idle < curr_cost + sd->max_newidle_lb_cost) {
+		if (READ_ONCE(this_rq->ttwu_pending) ||
+		    this_rq->avg_idle < curr_cost + sd->max_newidle_lb_cost) {
 			update_next_balance(sd, &next_balance);
 			break;
 		}
