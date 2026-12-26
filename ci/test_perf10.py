@@ -175,8 +175,8 @@ int verify(void) {
     /* Unchanged activations remain a no-op. */
     util_est_update(&rq,&p,true); CHECK(reads==1 && traces==1);
 
-    /* Contention keeps a higher estimate instead of collapsing it. */
-    u->enqueued=500; u->ewma=800; p.se.avg.runnable_avg=600; sample=500;
+    /* Demand still covers the estimate: preserve contention protection. */
+    u->enqueued=500; u->ewma=800; p.se.avg.runnable_avg=810; sample=500;
     util_est_update(&rq,&p,true);
     CHECK(reads==2 && traces==2 && u->ewma==800 &&
           u->enqueued==(500|UTIL_AVG_UNCHANGED));
@@ -197,6 +197,31 @@ int verify(void) {
     UTIL_EST=0; u->enqueued=512; sample=200;
     util_est_update(&rq,&p,true);
     CHECK(reads==5 && traces==4 && u->ewma==353 && u->enqueued==512);
+
+    /* A former burst must not survive recurring light contention. */
+    UTIL_EST=UTIL_EST_FASTUP=1;
+    u->ewma=800; sample=500; p.se.avg.runnable_avg=600;
+    for (int i=0; i<32; i++) {
+        unsigned prev=u->ewma;
+        u->enqueued=sample;
+        util_est_update(&rq,&p,true);
+        CHECK(u->ewma==(3*prev+600)/4 && u->ewma>=600);
+        CHECK(u->enqueued==(sample|UTIL_AVG_UNCHANGED));
+        CHECK(reads==6+i && traces==5+i);
+    }
+    CHECK(u->ewma==600);
+    /* Exercise both sides of the margin and the previous estimate. */
+    for (unsigned run=0; run<=1024; run++) {
+        u->ewma=800; u->enqueued=500; p.se.avg.runnable_avg=run;
+        util_est_update(&rq,&p,true);
+        unsigned target=run<=510 ? 500 : (run<800 ? run : 800);
+        CHECK(u->ewma==(2400+target)/4);
+        CHECK(u->enqueued==(500|UTIL_AVG_UNCHANGED));
+    }
+    /* A new burst still gets the immediate FASTUP response. */
+    sample=950; u->enqueued=500;
+    util_est_update(&rq,&p,true);
+    CHECK(u->ewma==950 && u->enqueued==(950|UTIL_AVG_UNCHANGED));
     return 0;
 }
 ''')

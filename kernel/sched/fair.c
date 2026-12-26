@@ -4067,22 +4067,32 @@ static inline void util_est_update(struct cfs_rq *cfs_rq,
 	    ue.enqueued > capacity_orig_of(cpu_of(rq_of(cfs_rq))))
 		return;
 
-	/* CPU contention can reduce runtime without reducing demand. */
-	if (ue.ewma > ue.enqueued &&
-	    ue.enqueued + UTIL_EST_MARGIN < READ_ONCE(p->se.avg.runnable_avg))
-		goto done;
+	/*
+	 * Contention can reduce runtime without reducing demand. Keep the
+	 * estimate if runnable demand still covers it. Otherwise decay
+	 * towards runnable demand rather than pinning an old burst forever.
+	 * Keep enqueued as the actual activation sample.
+	 */
+	if (ue.ewma > ue.enqueued) {
+		unsigned long runnable = READ_ONCE(p->se.avg.runnable_avg);
+
+		if (ue.enqueued + UTIL_EST_MARGIN < runnable) {
+			if (runnable >= ue.ewma)
+				goto done;
+			last_ewma_diff = (long)runnable - (long)ue.ewma;
+		}
+	}
 
 	/*
 	 * Update Task's estimated utilization
 	 *
 	 * When *p completes an activation we can consolidate another sample
-	 * of the task size. This is done by storing the current PELT value
-	 * as ue.enqueued and by using this value to update the Exponential
+	 * of the task size. Store the current PELT value as ue.enqueued and
+	 * use the contention-adjusted delta to update the Exponential
 	 * Weighted Moving Average (EWMA):
 	 *
-	 *  ewma(t) = w *  task_util(p) + (1-w) * ewma(t-1)
-	 *          = w *  task_util(p) +         ewma(t-1)  - w * ewma(t-1)
-	 *          = w * (task_util(p) -         ewma(t-1)) +     ewma(t-1)
+	 *  ewma(t) = w * demand + (1-w) * ewma(t-1)
+	 *          = w * (demand - ewma(t-1)) + ewma(t-1)
 	 *          = w * (      last_ewma_diff            ) +     ewma(t-1)
 	 *          = w * (last_ewma_diff  +  ewma(t-1) / w)
 	 *
