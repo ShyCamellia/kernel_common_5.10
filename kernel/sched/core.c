@@ -1686,10 +1686,29 @@ static inline void dequeue_task(struct rq *rq, struct task_struct *p, int flags)
 	trace_android_rvh_after_dequeue_task(rq, p);
 }
 
+/*
+ * Some vendor tick balancers pull a queued RT task with NOCLOCK on
+ * both runqueues. The tick only updated the local rq before the hook;
+ * a remote rq may not have been updated since its last pin. Refresh
+ * before accounting and the cpufreq callback, not in the clock reader.
+ * Never infer freshness from RQCF_UPDATED on non-debug kernels.
+ */
+static inline void rt_pull_update_clock(struct rq *rq, struct task_struct *p)
+{
+#if defined(CONFIG_SMP) && defined(CONFIG_SCHED_DEBUG) && IS_ENABLED(CONFIG_OPLUS_SCHED_TUNE)
+	if (unlikely(rq->clock_update_flags < RQCF_ACT_SKIP) &&
+	    p->sched_class == &rt_sched_class && in_irq() && !task_current(rq, p))
+		update_rq_clock(rq);
+#endif
+}
+
 void activate_task(struct rq *rq, struct task_struct *p, int flags)
 {
-	if (task_on_rq_migrating(p))
+	if (task_on_rq_migrating(p)) {
+		if (flags == ENQUEUE_NOCLOCK)
+			rt_pull_update_clock(rq, p);
 		flags |= ENQUEUE_MIGRATED;
+	}
 
 	enqueue_task(rq, p, flags);
 
@@ -1699,6 +1718,9 @@ EXPORT_SYMBOL_GPL(activate_task);
 
 void deactivate_task(struct rq *rq, struct task_struct *p, int flags)
 {
+	if (flags == DEQUEUE_NOCLOCK)
+		rt_pull_update_clock(rq, p);
+
 	p->on_rq = (flags & DEQUEUE_SLEEP) ? 0 : TASK_ON_RQ_MIGRATING;
 
 	dequeue_task(rq, p, flags);
