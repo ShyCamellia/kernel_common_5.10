@@ -6898,7 +6898,7 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sy
 	unsigned long p_util_min = uclamp_is_used() ? uclamp_eff_value(p, UCLAMP_MIN) : 0;
 	unsigned long p_util_max = uclamp_is_used() ? uclamp_eff_value(p, UCLAMP_MAX) : 1024;
 	struct root_domain *rd = cpu_rq(smp_processor_id())->rd;
-	int max_spare_cap_cpu_ls = -1, best_idle_cpu = -1;
+	int max_spare_cap_cpu_ls = prev_cpu, best_idle_cpu = -1;
 	unsigned long max_spare_cap_ls = 0, target_cap;
 	unsigned long cpu_cap, util, base_energy = 0;
 	bool boosted, latency_sensitive = false;
@@ -6948,16 +6948,12 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sy
 		unsigned long cur_delta, spare_cap, max_spare_cap = 0;
 		unsigned long rq_util_min, rq_util_max;
 		unsigned long util_min = p_util_min, util_max = p_util_max;
-		unsigned long base_energy_pd = 0;
+		unsigned long base_energy_pd;
 		int max_spare_cap_cpu = -1;
 
-		/* Latency placement ranks idle CPUs and spare capacity only.
-		 * Preserve baseline callbacks for vendor energy observers.
-		 */
-		if (!latency_sensitive || trace_android_vh_em_cpu_energy_enabled()) {
-			base_energy_pd = compute_energy(p, -1, pd);
-			base_energy += base_energy_pd;
-		}
+		/* Compute the 'base' energy of the pd, without @p */
+		base_energy_pd = compute_energy(p, -1, pd);
+		base_energy += base_energy_pd;
 
 		for_each_cpu_and(cpu, perf_domain_span(pd), sched_domain_span(sd)) {
 			if (!cpumask_test_cpu(cpu, p->cpus_ptr))
@@ -7011,13 +7007,13 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sy
 			 * Find the CPU with the maximum spare capacity in
 			 * the performance domain
 			 */
-			if (!latency_sensitive) {
-				if (max_spare_cap_cpu < 0 || spare_cap > max_spare_cap) {
-					max_spare_cap = spare_cap;
-					max_spare_cap_cpu = cpu;
-				}
-				continue;
+			if (max_spare_cap_cpu < 0 || spare_cap > max_spare_cap) {
+				max_spare_cap = spare_cap;
+				max_spare_cap_cpu = cpu;
 			}
+
+			if (!latency_sensitive)
+				continue;
 
 			if (idle_cpu(cpu)) {
 				cpu_cap = capacity_orig_of(cpu);
@@ -7034,12 +7030,7 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sy
 					min_exit_lat = idle->exit_latency;
 				target_cap = cpu_cap;
 				best_idle_cpu = cpu;
-			} else if (max_spare_cap_cpu_ls < 0 ||
-				   spare_cap > max_spare_cap_ls ||
-				   (!max_spare_cap_ls && cpu == prev_cpu)) {
-				/* A capped task can fit even with zero spare capacity.
-				 * Prefer a fitting previous CPU on a zero-spare tie.
-				 */
+			} else if (spare_cap > max_spare_cap_ls) {
 				max_spare_cap_ls = spare_cap;
 				max_spare_cap_cpu_ls = cpu;
 			}
@@ -7061,13 +7052,8 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sy
 unlock:
 	rcu_read_unlock();
 
-	if (latency_sensitive) {
-		if (best_idle_cpu >= 0)
-			return best_idle_cpu;
-		if (max_spare_cap_cpu_ls >= 0)
-			return max_spare_cap_cpu_ls;
-		return cpumask_test_cpu(prev_cpu, p->cpus_ptr) ? prev_cpu : -1;
-	}
+	if (latency_sensitive)
+		return best_idle_cpu >= 0 ? best_idle_cpu : max_spare_cap_cpu_ls;
 
 	/*
 	 * Pick the best CPU if prev_cpu cannot be used, or if it saves at

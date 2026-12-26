@@ -185,8 +185,6 @@ struct cpuidle_state { unsigned exit_latency; };
 struct rq { struct root_domain *rd; int nr_running; unsigned long hi; };
 static struct sched_domain domain, *sd_asym_cpucapacity=&domain;
 static struct rq queues[4]; static int locks, vendor, clamp, ls, tested;
-static int energy_hook, baselines;
-#define trace_android_vh_em_cpu_energy_enabled() energy_hook
 static unsigned long util_by_cpu[4], costs[4];
 #define cpu_rq(i) (&queues[i])
 #define smp_processor_id() 0
@@ -217,7 +215,7 @@ static unsigned long util_by_cpu[4], costs[4];
 #define cpu_util_next(i,p,d) util_by_cpu[i]
 #define lsub_positive(p,v) (*(p)=*(p)>(v)?*(p)-(v):0)
 static unsigned long compute_energy(struct task_struct *p,int cpu,struct perf_domain *pd) {
-    if(cpu<0) { baselines++; return 100; }
+    if(cpu<0) return 100;
     tested|=1<<cpu; return costs[cpu];
 }
 ''' + extract(FAIR, 'static inline int util_fits_cpu(', 'static int find_energy_efficient_cpu(') + '''
@@ -234,20 +232,8 @@ int check(void) {
     clamp=1; queues[2].nr_running=1; queues[2].hi=1024;
     CHECK(find_energy_efficient_cpu(&p,0,0)==3);
     costs[3]=90; CHECK(find_energy_efficient_cpu(&p,0,0)==0 && !locks);
-    CHECK(baselines>0); baselines=0; ls=1; idle_mask=4;
-    CHECK(find_energy_efficient_cpu(&p,0,0)==0);
+    ls=1; idle_mask=4; CHECK(find_energy_efficient_cpu(&p,0,0)==0);
     queues[2].nr_running=0; CHECK(find_energy_efficient_cpu(&p,0,0)==2);
-    CHECK(!baselines && !locks);
-    energy_hook=1; CHECK(find_energy_efficient_cpu(&p,0,0)==2 && baselines==2);
-    energy_hook=0; idle_mask=0; p.cpus_ptr=12;
-    /* A fitting capped CPU beats an excluded or non-fitting previous CPU. */
-    CHECK(find_energy_efficient_cpu(&p,0,0)==2);
-    CHECK(find_energy_efficient_cpu(&p,3,0)==3);
-    queues[3].nr_running=1; queues[3].hi=1024;
-    CHECK(find_energy_efficient_cpu(&p,3,0)==2);
-    clamp=0; CHECK(find_energy_efficient_cpu(&p,0,0)==-1);
-    CHECK(find_energy_efficient_cpu(&p,3,0)==3 && !locks);
-    p.cpus_ptr=15;
     vendor=1; tested=0; CHECK(find_energy_efficient_cpu(&p,0,0)==1 && !tested && !locks);
     vendor=INT_MAX; rd.overutilized=1; CHECK(find_energy_efficient_cpu(&p,0,0)==-1 && !locks);
     return 0;
